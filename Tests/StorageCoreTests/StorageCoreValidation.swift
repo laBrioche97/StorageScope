@@ -601,6 +601,8 @@ struct StorageCoreTests {
             ("Arborescence persistante et reprise réelle FSEvents", { try await testPersistentTreeAndJournal() }),
             ("Reprise partielle sans bloquer les dossiers lisibles", { try await testPartialJournalReconciliation() }),
             ("Retrait exact d’un dossier de l’index", { try await testSubtreeRemovalKeepsNeighbours() }),
+            ("Dossiers accentués, quelle que soit leur écriture sur le disque", { try await testAccentedFoldersInIndex() }),
+            ("Réparation d’un index déjà enregistré avec des accents", { try await testAccentedFoldersInSavedIndex() }),
             ("Identité et regroupement du journal", { try testJournalPlanningAndIdentity() }),
             ("Autorisations applicatives et identité", { try await testApplicationAuthorizationBoundaries() }),
             ("Budget commun de lectures récursives", { try await testSharedRecursiveReadBudget() }),

@@ -99,7 +99,7 @@ public actor DirectoryIndexStore {
         let hash = stableHash(volumeID)
         // The mount namespace belongs to the key too: a renamed external disk must
         // be able to establish a new baseline without overwriting its old index.
-        let filename = root.map { "tree-" + hash + "-" + stableHash($0.standardized.path) } ?? "directories-v1-" + hash
+        let filename = root.map { "tree-" + hash + "-" + stableHash(pathKey($0.standardized.path)) } ?? "directories-v1-" + hash
         return directory.appendingPathComponent(filename + ".sqlite", isDirectory: false)
     }
 
@@ -177,7 +177,7 @@ public actor DirectoryIndexStore {
             database: database
         )
         defer { sqlite3_finalize(statement) }
-        try Self.bindText(normalizedPath, at: 1, to: statement, database: database)
+        try Self.bindPath(normalizedPath, at: 1, to: statement, database: database)
         switch sqlite3_step(statement) {
         case SQLITE_ROW:
             return Self.decodeSummary(statement, volumeID: volumeID)
@@ -213,7 +213,7 @@ public actor DirectoryIndexStore {
                 )
                 defer { sqlite3_finalize(statement) }
                 for (offset, path) in chunk.enumerated() {
-                    try Self.bindText(path, at: Int32(offset + 1), to: statement, database: database)
+                    try Self.bindPath(path, at: Int32(offset + 1), to: statement, database: database)
                 }
                 while true {
                     let step = sqlite3_step(statement)
@@ -244,8 +244,8 @@ public actor DirectoryIndexStore {
             database: database
         )
         defer { sqlite3_finalize(statement) }
-        try Self.bindText(normalizedParent, at: 1, to: statement, database: database)
-        try Self.bindText(normalizedParent, at: 2, to: statement, database: database)
+        try Self.bindPath(normalizedParent, at: 1, to: statement, database: database)
+        try Self.bindPath(normalizedParent, at: 2, to: statement, database: database)
 
         var result: [DirectorySummary] = []
         while true {
@@ -272,7 +272,7 @@ public actor DirectoryIndexStore {
         defer { sqlite3_finalize(statement) }
         sqlite3_bind_int64(statement, 1, max(0, minimumBytes))
         for (offset, suffix) in suffixes.enumerated() {
-            try Self.bindText(suffix, at: Int32(offset + 2), to: statement, database: database)
+            try Self.bindPath(suffix, at: Int32(offset + 2), to: statement, database: database)
         }
         var result: [DirectorySummary] = []
         while true {
@@ -289,16 +289,31 @@ public actor DirectoryIndexStore {
         let database = try requireDatabase()
         let statement = try Self.prepare("SELECT COUNT(*), COALESCE(SUM(allocated_size), 0) FROM directories WHERE parent_path = ? AND path <> ? AND allocated_size > 0", operation: "total des sous-dossiers", database: database)
         defer { sqlite3_finalize(statement) }
-        try Self.bindText(path, at: 1, to: statement, database: database)
-        try Self.bindText(path, at: 2, to: statement, database: database)
+        try Self.bindPath(path, at: 1, to: statement, database: database)
+        try Self.bindPath(path, at: 2, to: statement, database: database)
         guard sqlite3_step(statement) == SQLITE_ROW else { throw Self.sqliteError(operation: "total des sous-dossiers", database: database) }
         return (Int(sqlite3_column_int64(statement, 0)), sqlite3_column_int64(statement, 1))
+    }
+
+    /// The one spelling of a path inside the index. A disk may write "é" as one character
+    /// or as "e" and an accent; Swift finds both equal, SQLite compares bytes. Every path
+    /// written to or searched in the index goes through here. The spelling is the one of
+    /// URL(fileURLWithPath:), so an item read back keeps the same name and address.
+    static func pathKey(_ path: String) -> String {
+        var path = path
+        if path.withUTF8({ bytes in !bytes.contains { $0 >= 0x80 } }) { return path }
+        return URL(fileURLWithPath: path, isDirectory: false).path
+    }
+
+    static func bindPath(_ path: String, at index: Int32, to statement: OpaquePointer, database: OpaquePointer) throws {
+        try bindText(pathKey(path), at: index, to: statement, database: database)
     }
 
     /// One path and everything below it. The bounds let SQLite use the path index:
     /// testing the prefix of every row read the whole disk index for each folder.
     static let subtreePredicate = "(path >= ? AND path < ? AND (path = ? OR path >= ?))"
     static func subtreeArguments(_ path: String) -> [String] {
+        let path = pathKey(path)
         let base = path == "/" ? "" : path
         return [path, base + "0", path, base + "/"] // "0" follows "/" in byte order.
     }
@@ -438,8 +453,8 @@ public actor DirectoryIndexStore {
     }
 
     static func bind(_ summary: DirectorySummary, to statement: OpaquePointer, database: OpaquePointer) throws {
-        try bindText(summary.path, at: 1, to: statement, database: database)
-        try bindText(summary.parentPath, at: 2, to: statement, database: database)
+        try bindPath(summary.path, at: 1, to: statement, database: database)
+        try bindPath(summary.parentPath, at: 2, to: statement, database: database)
         sqlite3_bind_int64(statement, 3, summary.logicalSize)
         sqlite3_bind_int64(statement, 4, summary.allocatedSize)
         sqlite3_bind_int64(statement, 5, Int64(summary.directFileCount))

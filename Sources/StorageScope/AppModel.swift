@@ -174,7 +174,7 @@ final class AppModel: ObservableObject {
                     snapshot = state.snapshot; indexSynchronizedAt = state.synchronizedAt
                     let partial = !state.pending.isEmpty || !state.snapshot.issues.isEmpty || state.snapshot.progress.permissionErrors > 0
                     indexFreshness = !settled ? .checking : partial ? .partial : .current
-                    indexStatusMessage = partial ? "Certains emplacements restent inaccessibles. Consultez les résultats partiels." : !settled ? "Reprise du journal de changements…" : "Les changements connus du stockage ont été intégrés."
+                    indexStatusMessage = !settled ? "Reprise du journal de changements…" : partial ? "Certains emplacements restent inaccessibles. Consultez les résultats partiels." : "Les changements connus du stockage ont été intégrés."
                     scanNeedsRefresh = !settled || partial
                     if changed {
                         explorerViewCache.clear(); explorerFilterMemo = nil; validatedCleanupReport = nil

@@ -3,7 +3,7 @@ import CoreServices
 import Foundation
 import StorageCore
 
-func awaitSynchronizedTree(root: URL, volumeID: String, expectedLogicalBytes: Int64? = nil) async throws -> TreeIndexState {
+func awaitSynchronizedTree(root: URL, volumeID: String, expectedLogicalBytes: Int64? = nil, until isReady: @escaping @Sendable () async throws -> Bool = { true }) async throws -> TreeIndexState {
     try await withThrowingTaskGroup(of: TreeIndexState.self) { group in
         group.addTask {
             for await event in PersistentScanSynchronizer.synchronize(root: root, volumeID: volumeID, observeChanges: { batch in
@@ -14,7 +14,7 @@ func awaitSynchronizedTree(root: URL, volumeID: String, expectedLogicalBytes: In
                 switch event {
                 case .updated(let state, settled: true):
                     if ProcessInfo.processInfo.environment["STORAGESCOPE_INDEX_UPGRADE_FIXTURE"] != nil { print("REPLAY files=\(state.snapshot.progress.filesScanned), bytes=\(state.snapshot.categoryReport.identifiedLogicalBytes), pending=\(state.pending.count), issues=\(state.snapshot.issues.prefix(3).map(\.message))") }
-                    if expectedLogicalBytes == nil || state.snapshot.categoryReport.identifiedLogicalBytes == expectedLogicalBytes { return state }
+                    if expectedLogicalBytes == nil || state.snapshot.categoryReport.identifiedLogicalBytes == expectedLogicalBytes, try await isReady() { return state }
                 case .status(.requiresScan, let message): throw ValidationError.failed(message)
                 default: break
                 }

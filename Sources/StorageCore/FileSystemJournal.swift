@@ -235,6 +235,9 @@ public enum PersistentScanSynchronizer {
                 defer { journal.stop(); continuation.finish() }
                 do {
                     let store = try DirectoryIndexStore(volumeID: volumeID, root: root)
+                    guard try await store.unifyPathKeys() else {
+                        continuation.yield(.status(.requiresScan, "Une nouvelle analyse complète est nécessaire pour retrouver le contenu des dossiers aux noms accentués.")); return
+                    }
                     guard var state = try await store.treeState(), var checkpoint = state.checkpoint,
                           let current = JournalCheckpoint.capture(root: root), checkpoint.matches(current) else {
                         continuation.yield(.status(.requiresScan, "Une analyse complète initialise l’arborescence ou rétablit un journal incomplet.")); return
