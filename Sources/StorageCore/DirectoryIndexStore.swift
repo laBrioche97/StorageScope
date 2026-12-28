@@ -70,17 +70,14 @@ public actor DirectoryIndexStore {
             try Self.configure(handle)
             try Self.prepareSchema(handle)
 
-            if let indexedVolume = try Self.metadataValue("volume_id", database: handle),
-               indexedVolume != volumeID {
-                throw DirectoryIndexError.volumeMismatch(expected: volumeID, actual: indexedVolume)
-            }
-            if let indexedRoot = try Self.metadataValue("root_path", database: handle),
-               indexedRoot != normalizedRoot.path {
-                throw DirectoryIndexError.outsideRoot(path: normalizedRoot.path, root: indexedRoot)
-            }
-
-            try Self.setMetadata("volume_id", value: volumeID, database: handle)
-            try Self.setMetadata("root_path", value: normalizedRoot.path, database: handle)
+            // Opening an existing index writes nothing: it would otherwise fail whenever
+            // another task is saving the changes of a busy disk.
+            if let indexedVolume = try Self.metadataValue("volume_id", database: handle) {
+                guard indexedVolume == volumeID else { throw DirectoryIndexError.volumeMismatch(expected: volumeID, actual: indexedVolume) }
+            } else { try Self.setMetadata("volume_id", value: volumeID, database: handle) }
+            if let indexedRoot = try Self.metadataValue("root_path", database: handle) {
+                guard indexedRoot == normalizedRoot.path else { throw DirectoryIndexError.outsideRoot(path: normalizedRoot.path, root: indexedRoot) }
+            } else { try Self.setMetadata("root_path", value: normalizedRoot.path, database: handle) }
             if try Self.metadataValue("index_version", database: handle) == nil {
                 try Self.setMetadata("index_version", value: "0", database: handle)
             }
@@ -262,6 +259,30 @@ public actor DirectoryIndexStore {
         return result
     }
 
+    /// Folders carrying one of these exact names, anywhere on the volume.
+    public func directories(named names: [String], minimumBytes: Int64 = 0) throws -> [DirectorySummary] {
+        let suffixes = Set(names.filter { !$0.isEmpty && !$0.contains("/") }).sorted().map { "/" + $0 }
+        guard !suffixes.isEmpty else { return [] }
+        let database = try requireDatabase()
+        let conditions = suffixes.indices.map { "substr(path, -length(?\($0 + 2))) = ?\($0 + 2)" }.joined(separator: " OR ")
+        let statement = try Self.prepare(
+            "SELECT \(Self.summaryColumns) FROM directories WHERE allocated_size >= ?1 AND (\(conditions)) ORDER BY allocated_size DESC, path",
+            operation: "recherche de dossiers par nom", database: database
+        )
+        defer { sqlite3_finalize(statement) }
+        sqlite3_bind_int64(statement, 1, max(0, minimumBytes))
+        for (offset, suffix) in suffixes.enumerated() {
+            try Self.bindText(suffix, at: Int32(offset + 2), to: statement, database: database)
+        }
+        var result: [DirectorySummary] = []
+        while true {
+            let step = sqlite3_step(statement)
+            if step == SQLITE_DONE { return result }
+            guard step == SQLITE_ROW else { throw Self.sqliteError(operation: "recherche de dossiers par nom", database: database) }
+            result.append(Self.decodeSummary(statement, volumeID: volumeID))
+        }
+    }
+
     public func bubbleChildTotals(of parentPath: String) throws -> (count: Int, bytes: Int64) {
         let path = URL(fileURLWithPath: parentPath).standardized.path
         try validatePath(path)
@@ -274,6 +295,14 @@ public actor DirectoryIndexStore {
         return (Int(sqlite3_column_int64(statement, 0)), sqlite3_column_int64(statement, 1))
     }
 
+    /// One path and everything below it. The bounds let SQLite use the path index:
+    /// testing the prefix of every row read the whole disk index for each folder.
+    static let subtreePredicate = "(path >= ? AND path < ? AND (path = ? OR path >= ?))"
+    static func subtreeArguments(_ path: String) -> [String] {
+        let base = path == "/" ? "" : path
+        return [path, base + "0", path, base + "/"] // "0" follows "/" in byte order.
+    }
+
     @discardableResult
     public func removeSubtree(at path: String) throws -> Int {
         let normalizedPath = URL(fileURLWithPath: path, isDirectory: true).standardized.path
@@ -284,14 +313,13 @@ public actor DirectoryIndexStore {
             statement = try Self.prepare("DELETE FROM directories", operation: "suppression de l’index", database: database)
         } else {
             statement = try Self.prepare(
-                "DELETE FROM directories WHERE path = ? OR substr(path, 1, length(?)) = ?",
+                "DELETE FROM directories WHERE \(Self.subtreePredicate)",
                 operation: "suppression du sous-arbre",
                 database: database
             )
-            let prefix = normalizedPath + "/"
-            try Self.bindText(normalizedPath, at: 1, to: statement, database: database)
-            try Self.bindText(prefix, at: 2, to: statement, database: database)
-            try Self.bindText(prefix, at: 3, to: statement, database: database)
+            for (offset, value) in Self.subtreeArguments(normalizedPath).enumerated() {
+                try Self.bindText(value, at: Int32(offset + 1), to: statement, database: database)
+            }
         }
         defer { sqlite3_finalize(statement) }
         try Self.stepDone(statement, operation: "suppression du sous-arbre", database: database)

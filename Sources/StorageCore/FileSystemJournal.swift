@@ -174,6 +174,59 @@ public enum TreeSynchronizationEvent: Sendable {
     case updated(TreeIndexState, settled: Bool)
 }
 
+private enum JournalSignal: Sendable { case batch(JournalBatch), saveIsDue }
+
+/// Folders waiting to be read again. Lookups follow the few ancestors of one path:
+/// comparing every folder with every other one took an hour after a busy day.
+struct DirtyFolders {
+    private var entries: [String: TreeReplacement] = [:]
+    private var recursive: Set<String> = []
+
+    mutating func insert(_ replacements: [TreeReplacement]) {
+        for replacement in replacements where !covers(replacement) {
+            let path = replacement.directory.path
+            entries[path] = replacement
+            if replacement.recursive { recursive.insert(path) }
+        }
+    }
+
+    /// Whether reading these folders already reads this one, as completely as asked.
+    func covers(_ replacement: TreeReplacement) -> Bool { covers(replacement.directory.path, recursive: replacement.recursive) }
+
+    func covers(_ path: String, recursive wanted: Bool) -> Bool {
+        if let known = entries[path], known.recursive || !wanted { return true }
+        return hasRecursiveAncestor(path)
+    }
+
+    func contains(_ path: String) -> Bool { entries[path] != nil }
+    var isEmpty: Bool { entries.isEmpty }
+
+    /// Exact count of distinct folders, computed only when the bound may be reached.
+    mutating func reaches(_ limit: Int) -> Bool {
+        guard entries.count >= limit else { return false }
+        entries = entries.filter { !hasRecursiveAncestor($0.key) }
+        return entries.count >= limit
+    }
+
+    /// Parents first, so that one folder is never read twice.
+    func reduced() -> [TreeReplacement] {
+        entries.filter { !hasRecursiveAncestor($0.key) }
+            .map { (length: $0.key.utf8.count, path: $0.key, replacement: $0.value) }
+            .sorted { ($0.length, $0.path) < ($1.length, $1.path) }
+            .map(\.replacement)
+    }
+
+    private func hasRecursiveAncestor(_ path: String) -> Bool {
+        guard !recursive.isEmpty, path != "/" else { return false }
+        var parent = path[...]
+        while let slash = parent.lastIndex(of: "/") {
+            parent = parent[..<slash]
+            if recursive.contains(parent.isEmpty ? "/" : String(parent)) { return true }
+        }
+        return false
+    }
+}
+
 public enum PersistentScanSynchronizer {
     public static func synchronize(root: URL, volumeID: String, observeChanges: (@Sendable (JournalBatch) -> Void)? = nil) -> AsyncStream<TreeSynchronizationEvent> {
         AsyncStream(bufferingPolicy: .bufferingNewest(8)) { continuation in
@@ -193,40 +246,59 @@ public enum PersistentScanSynchronizer {
                     continuation.yield(.updated(state, settled: false))
                     var caughtUp = Set<Int>()
                     var replayCompleted = false
-                    var queuedPaths: [TreeReplacement] = []
+                    var queued = DirtyFolders()
                     var processedEvents = ProcessedJournalEvents(checkpoint.processedEvents)
-                    for await batch in journal.events(checkpoint: checkpoint, catchUp: current) {
+                    // Saving recomputes the totals of the whole disk. The pause that follows is
+                    // proportional to its cost, so that an open window stays light on a busy Mac.
+                    let clock = ContinuousClock()
+                    var nextSave = clock.now, wakeIsPlanned = false
+                    let (signals, feed) = AsyncStream<JournalSignal>.makeStream()
+                    let events = journal.events(checkpoint: checkpoint, catchUp: current)
+                    let forwarding = Task { for await batch in events { feed.yield(.batch(batch)) }; feed.finish() }
+                    defer { forwarding.cancel() }
+                    for await signal in signals {
                         try Task.checkCancellation()
-                        observeChanges?(batch)
-                        let invalid = UInt32(kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagEventIdsWrapped | kFSEventStreamEventFlagRootChanged | kFSEventStreamEventFlagUnmount)
-                        guard !batch.changes.contains(where: { $0.flags & invalid != 0 }) else {
-                            continuation.yield(.status(.requiresScan, "Le journal ne permet plus de confirmer tous les changements. Relancez une analyse complète.")); return
-                        }
-                        let historyDone = batch.changes.contains { $0.flags & UInt32(kFSEventStreamEventFlagHistoryDone) != 0 }
-                        if historyDone { caughtUp.insert(batch.source) }
-                        let unseen = processedEvents.unseen(in: batch, source: checkpoint.sources[batch.source])
-                        var paths = try replacements(for: unseen, checkpoint: checkpoint, root: root)
-                        if historyDone {
-                            // Permission failures are retried without discarding their old tree.
-                            paths += state.pending
-                            paths += state.snapshot.issues.filter(\.isPermissionError).map { issue in
-                                let url = URL(fileURLWithPath: issue.path)
-                                if let identity = ScanPathPolicy.identity(url), identity.fileType == UInt16(S_IFREG) { return TreeReplacement(directory: url.deletingLastPathComponent(), recursive: false) }
-                                return TreeReplacement(directory: url, recursive: true)
+                        var historyDone = false
+                        if case .batch(let batch) = signal {
+                            observeChanges?(batch)
+                            let invalid = UInt32(kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped | kFSEventStreamEventFlagEventIdsWrapped | kFSEventStreamEventFlagRootChanged | kFSEventStreamEventFlagUnmount)
+                            guard !batch.changes.contains(where: { $0.flags & invalid != 0 }) else {
+                                continuation.yield(.status(.requiresScan, "Le journal ne permet plus de confirmer tous les changements. Relancez une analyse complète.")); return
                             }
-                        }
-                        // Historical delivery commonly uses 32-event chunks. Reading
-                        // a large parent and rebuilding the whole snapshot for each
-                        // chunk turns one catch-up into thousands of repeated scans.
-                        // Coalesce before touching disk; bound distinct dirty folders
-                        // and keep the old cursor until their transaction commits.
-                        queuedPaths = coalesce(queuedPaths + paths)
-                        if let last = batch.changes.map(\.id).max() { checkpoint.sources[batch.source].cursor = max(checkpoint.sources[batch.source].cursor, last) }
-                        if !replayCompleted && caughtUp.count < checkpoint.sources.count && queuedPaths.count < 4096 { continue }
+                            historyDone = batch.changes.contains { $0.flags & UInt32(kFSEventStreamEventFlagHistoryDone) != 0 }
+                            if historyDone { caughtUp.insert(batch.source) }
+                            let unseen = processedEvents.unseen(in: batch, source: checkpoint.sources[batch.source])
+                            var paths = try replacements(for: unseen, checkpoint: checkpoint, root: root)
+                            if historyDone {
+                                // Permission failures are retried without discarding their old tree.
+                                paths += state.pending
+                                paths += state.snapshot.issues.filter(\.isPermissionError).map { issue in
+                                    let url = URL(fileURLWithPath: issue.path)
+                                    if let identity = ScanPathPolicy.identity(url), identity.fileType == UInt16(S_IFREG) { return TreeReplacement(directory: url.deletingLastPathComponent(), recursive: false) }
+                                    return TreeReplacement(directory: url, recursive: true)
+                                }
+                            }
+                            // Historical delivery commonly uses 32-event chunks. Reading
+                            // a large parent and rebuilding the whole snapshot for each
+                            // chunk turns one catch-up into thousands of repeated scans.
+                            // Coalesce before touching disk; bound distinct dirty folders
+                            // and keep the old cursor until their transaction commits.
+                            queued.insert(paths)
+                            if let last = batch.changes.map(\.id).max() { checkpoint.sources[batch.source].cursor = max(checkpoint.sources[batch.source].cursor, last) }
+                        } else { wakeIsPlanned = false }
+                        if !replayCompleted && caughtUp.count < checkpoint.sources.count && !queued.reaches(4096) { continue }
                         replayCompleted = caughtUp.count == checkpoint.sources.count
-                        paths = queuedPaths; queuedPaths = []
+                        if queued.isEmpty && !historyDone { continue }
+                        if replayCompleted, !historyDone, clock.now < nextSave, !queued.reaches(4096) {
+                            if !wakeIsPlanned {
+                                wakeIsPlanned = true
+                                Task { [nextSave] in try? await clock.sleep(until: nextSave); feed.yield(.saveIsDue) }
+                            }
+                            continue
+                        }
+                        let started = clock.now
+                        let paths = queued.reduced(); queued = DirtyFolders()
                         if !paths.isEmpty { continuation.yield(.status(.updating, "Actualisation de \(paths.count) dossier(s)…")) }
-                        if paths.isEmpty && !historyDone { continue }
                         checkpoint.processedEvents = processedEvents.saved
                         let staged = UUID()
                         try await store.beginTreeGeneration(staged)
@@ -259,14 +331,12 @@ public enum PersistentScanSynchronizer {
                             if valid.isEmpty { try await store.discardTreeGeneration(staged) }
                             else { try await store.retainStagedTreeItems(staged, for: valid) }
                         }
-                        let remaining = coalesce(state.pending + failed).filter { pending in
-                            !valid.contains { completed in
-                                if completed.recursive { return completed.directory.path == pending.directory.path || pending.directory.path.hasPrefix(completed.directory.path == "/" ? "/" : completed.directory.path + "/") }
-                                return !pending.recursive && completed.directory.path == pending.directory.path
-                            }
-                        }
+                        var completed = DirtyFolders()
+                        completed.insert(valid)
+                        let remaining = coalesce(state.pending + failed).filter { !completed.covers($0) }
                         state = try await store.applyTreeChanges(staged: staged, replacements: valid, checkpoint: checkpoint, issues: issues, pending: remaining)
                         continuation.yield(.updated(state, settled: caughtUp.count == checkpoint.sources.count))
+                        nextSave = clock.now + min(started.duration(to: clock.now) * 10, .seconds(120))
                     }
                     if !Task.isCancelled { continuation.yield(.status(.requiresScan, "Le suivi du stockage s’est interrompu. Vérifiez le stockage puis relancez la vérification.")) }
                 } catch is CancellationError {} catch {
@@ -298,12 +368,9 @@ public enum PersistentScanSynchronizer {
     }
 
     public static func coalesce(_ paths: [TreeReplacement]) -> [TreeReplacement] {
-        var result: [TreeReplacement] = []
-        for path in paths.sorted(by: { $0.directory.path.count < $1.directory.path.count || ($0.directory.path == $1.directory.path && $0.recursive && !$1.recursive) }) {
-            if result.contains(where: { $0.directory.path == path.directory.path || $0.recursive && path.directory.path.hasPrefix($0.directory.path == "/" ? "/" : $0.directory.path + "/") }) { continue }
-            result.append(path)
-        }
-        return result
+        var folders = DirtyFolders()
+        folders.insert(paths)
+        return folders.reduced()
     }
 
     private static func readReplacement(_ replacement: TreeReplacement, root: URL, store: DirectoryIndexStore, staged: UUID) async throws -> [ScanIssue] {
@@ -322,6 +389,10 @@ public enum PersistentScanSynchronizer {
         }
         do { try policy.validateDirectory(directory) } catch { return [ScanIssue(path: directory.path, message: "Le dossier n’est plus accessible ou a été remplacé.", isPermissionError: true)] }
         let keys: Set<URLResourceKey> = [.isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey, .isHiddenKey, .fileSizeKey, .fileAllocatedSizeKey, .creationDateKey, .contentModificationDateKey]
+        if CloudPlaceholders.isPlaceholder(directory) {
+            try await store.appendTreeItems([try metadata(directory, keys: keys, policy: policy)], generation: staged)
+            return []
+        }
         let failures = JournalReadErrors()
         guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: Array(keys), options: replacement.recursive ? [] : [.skipsSubdirectoryDescendants], errorHandler: { url, error in failures.append(ScanIssue(path: url.path, message: error.localizedDescription, isPermissionError: true)); return true }) else { return [ScanIssue(path: directory.path, message: "Lecture refusée.", isPermissionError: true)] }
         var pending: [FileSystemItem] = []
@@ -335,6 +406,7 @@ public enum PersistentScanSynchronizer {
                 if item.isSymbolicLink { continue }
                 if !policy.acceptsDevice(identity) { if item.isDirectory { enumerator.skipDescendants() }; continue }
                 pending.append(item)
+                if item.isDirectory, CloudPlaceholders.isPlaceholder(url) { enumerator.skipDescendants(); continue }
                 if !replacement.recursive, item.isDirectory,
                    try await store.summary(forPath: item.url.path) == nil {
                     failures.append(contentsOf: try await readReplacement(TreeReplacement(directory: url, recursive: true), root: root, store: store, staged: staged))

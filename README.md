@@ -58,6 +58,12 @@ swift run StorageCoreTests
 swift run StorageScope
 ```
 
+Avec les seuls outils en ligne de commande d’Apple, le SDK macOS 27 ne fournit pas les macros SwiftUI. Utilisez alors le SDK 26 installé à côté :
+
+```sh
+export SDKROOT=/Library/Developer/CommandLineTools/SDKs/MacOSX26.sdk
+```
+
 ### Construire une véritable application macOS
 
 La commande `swift run` lance un exécutable de développement qui n’apparaît pas toujours correctement dans les permissions TCC de macOS. Pour créer un bundle installable et sélectionnable dans **Accès complet au disque** :
@@ -155,6 +161,30 @@ Un pourcentage exact exigerait de parcourir le disque une première fois uniquem
 
 Le benchmark inclus crée 5 000 fichiers temporaires. Lors de la dernière validation, il atteint environ **7 500 fichiers/s**. Le débit réel varie selon les permissions, iCloud/File Provider, la latence du disque et la structure des dossiers.
 
+## Nettoyage guidé (Mac)
+
+La page **Nettoyage conseillé** répond à deux questions, après une analyse du disque : *qu’est-ce qui remplit mon Mac ?* et *qu’est-ce que je peux retirer sans perdre de travail ?*
+
+1. **Ce qui remplit votre Mac** range chaque dossier dans un seul groupe (macOS, applications, données, outils, projets, fichiers, travail temporaire, caches). Leur somme est égale à l’espace occupé ; la part que macOS ne laisse pas lire est annoncée à part.
+2. **Ce que vous pouvez récupérer** liste des éléments précis. « Détails » dit ce que c’est, ce que vous perdriez, comment le retrouver, et montre les vérifications faites.
+3. **Vérifier et supprimer…** revérifie chaque élément, demande confirmation, le met à la Corbeille, puis affiche l’espace libre avant et après.
+
+| Élément proposé | Vérifications particulières |
+| --- | --- |
+| Résultats de compilation (`build`, `.build`, `node_modules`, `.next`, `target`…) | rien n’y est suivi par Git ; les produits finis (DMG, ZIP…) sont signalés |
+| Copies d’un même projet | bloquées si un travail n’est pas envoyé en ligne ou pas enregistré, et pour la copie la plus récente |
+| Installateurs téléchargés | à partir de 50 Mo |
+| Outils installés à la main dans `/opt` et `/usr/local` | commandes et réglages du Terminal qui en dépendent |
+| Paquets gardés par Anaconda | seuls les octets non partagés avec Python installé sont comptés |
+| Disque de Docker et simulateurs d’iPhone | proposés seulement si Docker ou Xcode n’est plus installé ; les simulateurs se retirent avec une commande d’Apple à copier |
+| Dossiers de `/private/tmp` | bloqués s’ils ont servi depuis moins d’un jour |
+
+Règles communes : à partir de 200 Mo sauf indication, rien n’est coché d’avance, un élément utilisé par un programme ouvert est bloqué, tout comme ce qui est synchronisé avec un cloud. Pour un outil appartenant à l’administrateur, macOS affiche sa propre fenêtre de mot de passe : StorageScope ne le voit pas.
+
+Ces vérifications sont faites sur le Mac, sans réseau ni programme externe. L’état Git est lu directement dans les fichiers du projet. « Envoyé en ligne » signifie : d’après la dernière synchronisation connue de ce dossier.
+
+Les dossiers restés seulement dans iCloud ne prennent pas de place ici : l’analyse les affiche sans jamais les télécharger.
+
 ## Suggestions de nettoyage
 
 `CleanupAnalyzer` observe le flux complet en une passe ; il ne travaille pas seulement sur le Top 2 000. Les règles v1 sont des allowlists explicites et aucune donnée personnelle arbitraire n’est qualifiée d’inutile.
@@ -202,7 +232,8 @@ Pour une distribution Mac App Store, il faudrait concevoir un mode sandbox sépa
 ## Sécurité de suppression
 
 - Aucune suppression automatique ou définitive.
-- Toute action passe par `FileManager.trashItem`.
+- Toute action met à la Corbeille, avec `FileManager.trashItem` ou, pour une application ou un outil appartenant à l’administrateur, par une demande au Finder.
+- Le nettoyage guidé n’autorise que des emplacements exacts : un dossier direct de `/private/tmp`, un outil direct de `/opt` ou `/usr/local`, le disque de Docker, un projet ou un installateur du compte. L’identité du fichier est revérifiée juste avant.
 - Une confirmation indique le nombre d’éléments et l’espace potentiellement récupérable après vidage de la Corbeille.
 - Les chemins système critiques sont non sélectionnables pour la suppression.
 - Les tailles des parents et les listes sont recalculées immédiatement après succès.
@@ -223,6 +254,12 @@ Sources/
 │   ├── CategoryAccumulator.swift  catégories exactes sur le flux complet
 │   ├── TopItemHeap.swift          tops bornés en O(log n)
 │   ├── CleanupAnalyzer.swift      suggestions en une passe
+│   ├── GuidedCleanupAnalyzer.swift éléments expliqués et vérifiés un par un
+│   ├── GuidedItemRemover.swift    plan revérifié, puis Corbeille ou Finder
+│   ├── StorageMap.swift           répartition du disque sans double compte
+│   ├── GitRepositoryInspector.swift lecture seule de l’état d’un projet
+│   ├── OpenFileInspector.swift    programmes qui utilisent un dossier
+│   ├── CloudPlaceholders.swift    aucun téléchargement pendant l’analyse
 │   ├── DuplicateAnalysisService.swift doublons taille/échantillon/SHA-256
 │   ├── ApplicationUninstall.swift désinstallation par identifiant de bundle
 │   ├── SelectionNormalizer.swift  anti-double-comptage parent/enfant
@@ -289,7 +326,7 @@ Aucune licence open source n’est accordée pour le moment. Sauf mention contra
 
 L’analyse complète écrit les métadonnées de tous les fichiers et dossiers admissibles dans une base SQLite locale, sous `~/Library/Application Support/StorageScope/DirectoryIndexes`. Aucun contenu de fichier n’est copié. Les récapitulatifs et caches en mémoire restent bornés ; l’arborescence persistante ne se limite pas aux plus gros fichiers.
 
-Au lancement, StorageScope restaure l’index et reprend le journal FSEvents de chaque volume. Les modifications sont préparées hors interface et publiées avec leur curseur dans une transaction. Une analyse interrompue conserve la génération complète précédente. Les emplacements refusés restent partiels et les modifications non confirmées sont conservées pour une nouvelle tentative ; un journal manquant ou remplacé demande une nouvelle analyse complète. La coche « À jour » décrit la dernière vérification des changements connus sur le stockage sélectionné, sans promettre l’accès aux dossiers interdits par macOS.
+Au lancement, StorageScope restaure l’index et reprend le journal FSEvents de chaque volume. Les modifications sont préparées hors interface et publiées avec leur curseur dans une transaction. Une analyse interrompue conserve la génération complète précédente. Les emplacements refusés restent partiels et les modifications non confirmées sont conservées pour une nouvelle tentative ; un journal manquant ou remplacé demande une nouvelle analyse complète. La coche « À jour » décrit la dernière vérification des changements connus sur le stockage sélectionné, sans promettre l’accès aux dossiers interdits par macOS. Entre deux enregistrements, une pause proportionnelle à leur durée (deux minutes au plus) garde l’application légère : un changement récent peut donc apparaître avec ce délai sur un disque très rempli.
 
 Le groupe APFS système/données est parcouru sans doubler `/System/Volumes/Data`. Les autres stockages sont indexés séparément. Les fichiers cloud sont interrogés par leurs métadonnées sans demander leur téléchargement. Les propres bases et caches de StorageScope sont exclus pour éviter des actualisations sans fin. Fermer StorageScope arrête les flux ; aucun service permanent n’est installé.
 

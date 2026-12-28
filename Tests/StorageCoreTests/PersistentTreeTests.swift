@@ -1,3 +1,4 @@
+import SQLite3
 import CoreServices
 import Foundation
 import StorageCore
@@ -121,6 +122,17 @@ func testJournalPlanningAndIdentity() throws {
     try expect(replacements.count == 1 && replacements[0].directory.path == "/Users/example/docs" && !replacements[0].recursive, "Deux fichiers voisins ne doivent pas relancer une analyse récursive du stockage")
     let coalesced = PersistentScanSynchronizer.coalesce([TreeReplacement(directory: root, recursive: true), TreeReplacement(directory: root.appendingPathComponent("child"), recursive: false)])
     try expect(coalesced.count == 1, "Un sous-arbre ne doit pas être relu plusieurs fois")
+    func folder(_ path: String, _ recursive: Bool = false) -> TreeReplacement { TreeReplacement(directory: URL(fileURLWithPath: path), recursive: recursive) }
+    let upgraded = PersistentScanSynchronizer.coalesce([folder("/a"), folder("/b"), folder("/a", true), folder("/a/é/x"), folder("/ab"), folder("/b/c")])
+    try expect(upgraded.map { $0.directory.path + ($0.recursive ? "/*" : "") } == ["/a/*", "/b", "/ab", "/b/c"],
+        "Une relecture complète l’emporte sur une relecture de surface, sans absorber un voisin au nom proche : \(upgraded.map(\.directory.path))")
+    try expect(PersistentScanSynchronizer.coalesce([folder("/x"), folder("/", true)]).map(\.directory.path) == ["/"], "Relire la racine relit tout")
+    // One hour of work in a project: thousands of folders, delivered by small batches.
+    let clock = ContinuousClock(), started = clock.now
+    var folders: [TreeReplacement] = []
+    for index in 0..<40_000 { folders.append(folder("/Users/example/projet/module-\(index % 200)/dossier-\(index)", index % 50 == 0)) }
+    try expect(PersistentScanSynchronizer.coalesce(folders).count == 40_000, "Aucun dossier modifié ne doit être oublié")
+    try expect(started.duration(to: clock.now) < .seconds(5), "Le regroupement doit rester proportionnel au nombre de dossiers modifiés")
 }
 
 func testPartialJournalReconciliation() async throws {
@@ -150,4 +162,31 @@ func testPartialJournalReconciliation() async throws {
     try Data(repeating: 4, count: 20_000).write(to: changed)
     let next = try await awaitSynchronizedTree(root: root, volumeID: volumeID, expectedLogicalBytes: 20_001)
     try expect(!next.pending.isEmpty && next.snapshot.progress.filesScanned == 2, "Un refus persistant ne bloque pas l’actualisation suivante des dossiers lisibles")
+}
+
+/// Neighbours whose names only start alike share the searched range of the index.
+func testSubtreeRemovalKeepsNeighbours() async throws {
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("StorageScope-Subtree-" + UUID().uuidString, isDirectory: true)
+    defer { try? FileManager.default.removeItem(at: base) }
+    let root = URL(fileURLWithPath: "/Racine")
+    let store = try DirectoryIndexStore(volumeID: "subtree", root: root, databaseURL: base.appendingPathComponent("index.sqlite"))
+    let names = ["", "/a", "/a/b", "/a/b/é", "/a-b", "/a-b/c", "/a.c", "/a b", "/a0", "/A", "/b/a"]
+    try await store.replaceAll(names.map { name in
+        DirectorySummary(item: FileSystemItem(url: URL(fileURLWithPath: root.path + name), logicalSize: 1, allocatedSize: 1, isDirectory: true), volumeID: "subtree", directFileCount: 0, directDirectoryCount: 0)
+    }, scanID: UUID())
+    let removed = try await store.removeSubtree(at: "/Racine/a")
+    var kept: [String] = []
+    for name in names where try await store.summary(forPath: root.path + name) != nil { kept.append(name) }
+    try expect(removed == 3 && kept == ["", "/a-b", "/a-b/c", "/a.c", "/a b", "/a0", "/A", "/b/a"], "Seuls le dossier et son contenu quittent l’index : \(removed), \(kept)")
+
+    // Another task is in the middle of a long save.
+    var writer: OpaquePointer?
+    defer { sqlite3_close(writer) }
+    let databaseURL = base.appendingPathComponent("index.sqlite")
+    try expect(sqlite3_open(databaseURL.path, &writer) == SQLITE_OK && sqlite3_exec(writer, "BEGIN IMMEDIATE", nil, nil, nil) == SQLITE_OK, "Écriture simulée impossible")
+    let clock = ContinuousClock(), started = clock.now
+    let reader = try DirectoryIndexStore(volumeID: "subtree", root: root, databaseURL: databaseURL)
+    let read = try await reader.summary(forPath: "/Racine/a-b")
+    try expect(read != nil && started.duration(to: clock.now) < .seconds(2), "Un index en cours d’écriture reste lisible sans attendre")
+    sqlite3_exec(writer, "ROLLBACK", nil, nil, nil)
 }

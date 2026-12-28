@@ -44,6 +44,25 @@ public struct CleanupReport: Codable, Sendable {
     public let generatedAt: Date
 }
 
+extension CleanupReport {
+    /// Same report without items that have left their place, so that one removal
+    /// never forces a new scan of the whole disk.
+    public func removing(paths: [String]) -> CleanupReport {
+        let kept = suggestions.compactMap { suggestion -> CleanupSuggestion? in
+            let items = suggestion.items.filter { item in !paths.contains { item.url.path == $0 || item.url.path.hasPrefix($0 + "/") } }
+            let removed = suggestion.items.count - items.count
+            guard removed > 0 else { return suggestion }
+            guard suggestion.itemCount > removed else { return nil }
+            let bytes = suggestion.items.reduce(Int64(0)) { $0 + $1.allocatedSize } - items.reduce(Int64(0)) { $0 + $1.allocatedSize }
+            return CleanupSuggestion(id: suggestion.id, title: suggestion.title, explanation: suggestion.explanation,
+                potentialBytes: max(0, suggestion.potentialBytes - bytes), itemCount: suggestion.itemCount - removed, items: items,
+                confidence: suggestion.confidence, action: suggestion.action)
+        }
+        return CleanupReport(suggestions: kept, uniquePotentialBytes: kept.reduce(Int64(0)) { SaturatingArithmetic.addNonnegative($0, $1.potentialBytes) },
+            isComplete: isComplete, permissionErrors: permissionErrors, generatedAt: generatedAt)
+    }
+}
+
 /// Single-pass, allowlist-based cleanup analysis. It never reads file contents and
 /// never labels arbitrary personal documents, VMs, backups or app data as disposable.
 public struct CleanupAnalyzer: Sendable {
@@ -58,6 +77,10 @@ public struct CleanupAnalyzer: Sendable {
             count = SaturatingArithmetic.addNonnegative(count, 1)
         }
     }
+
+    /// No directory rule keeps a smaller folder, except the Trash itself.
+    static let minimumDirectoryBytes: Int64 = 100 * 1_048_576
+    var trashPath: String { homePath + "/.Trash" }
 
     private let homePath: String
     private let now: Date
@@ -106,11 +129,11 @@ public struct CleanupAnalyzer: Sendable {
         var suggestions: [CleanupSuggestion] = []
 
         let directoryRules: [(CleanupSuggestionKind, (FileSystemItem) -> Bool)] = [
-            (.trashReview, { $0.url.path == homePath + "/.Trash" }),
+            (.trashReview, { $0.url.path == trashPath }),
             (.xcodeDerivedData, { item in
                 let parent = item.url.deletingLastPathComponent().path
                 let age = item.modificationDate.map { now.timeIntervalSince($0) } ?? 0
-                return parent == homePath + "/Library/Developer/Xcode/DerivedData" && item.allocatedSize >= 100 * 1_048_576 && age >= 14 * 86_400
+                return parent == homePath + "/Library/Developer/Xcode/DerivedData" && item.allocatedSize >= Self.minimumDirectoryBytes && age >= 14 * 86_400
             }),
             (.xcodeArchives, { item in
                 let parent = item.url.deletingLastPathComponent().path
@@ -130,7 +153,7 @@ public struct CleanupAnalyzer: Sendable {
                     homePath + "/Library/Caches/Yarn", homePath + "/Library/Caches/CocoaPods",
                     homePath + "/Library/Caches/org.swift.swiftpm", homePath + "/Library/pnpm/store"
                 ]
-                return roots.contains(path) && item.allocatedSize >= 100 * 1_048_576
+                return roots.contains(path) && item.allocatedSize >= Self.minimumDirectoryBytes
             }),
             (.applicationCaches, { item in
                 let url = item.url

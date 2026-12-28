@@ -128,7 +128,65 @@ enum NativeInterfaceValidation {
             guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
             try data.write(to: destination.appendingPathComponent("macos-epic-guide-\(modern ? "new" : "classic").png"))
         }
+        try await renderGuidedCleanup(to: destination)
         precondition(!guide.started && !guide.finished, "Rendering the guide must not launch an uninstaller")
-        print("PASS native macOS bubble rendering at 100/200%, light/dark, cached icons, storage roots and both offline Epic guide presentations")
+        print("PASS native macOS bubble rendering at 100/200%, light/dark, cached icons, storage roots, guided cleanup and both offline Epic guide presentations")
+    }
+
+    /// Invented folders only: the page is drawn, nothing is read, planned or moved.
+    private static func renderGuidedCleanup(to destination: URL) async throws {
+        let gigabyte: Int64 = 1_000_000_000
+        let home = FileManager.default.homeDirectoryForCurrentUser
+        func finding(_ kind: GuidedFindingKind, _ path: String, _ title: String, _ bytes: Int64, _ checks: [GuidedCheck], removal: GuidedRemoval = .trash) -> GuidedFinding {
+            var size = ReclaimableSize(); size.allocatedBytes = bytes; size.reclaimableBytes = bytes
+            return GuidedFinding(kind: kind, url: path.hasPrefix("/") ? URL(fileURLWithPath: path) : home.appendingPathComponent(path), isDirectory: true, title: title,
+                summary: "Dossier de démonstration.", consequence: "Le code reste intact. Seuls les résultats de compilation disparaissent.",
+                recovery: "Relancez la compilation du projet.", checks: checks, size: size, removal: removal)
+        }
+        let free = GuidedCheck(.reassuring, "Aucun programme de votre compte ne l’utilise en ce moment.")
+        let output = finding(.projectOutput, "Projets/Jeu/build/export", "Jeu · build/export", 5 * gigabyte, [.init(.attention, "Contient 2 produits finis, par exemple Jeu.dmg : gardez-les si vous ne les avez pas ailleurs."), free])
+        let tool = finding(.manualTools, "/opt/gnat-ce-2021", "Compilateur Ada (GNAT)", 2 * gigabyte, [.init(.attention, "Appartient à l’administrateur : macOS vous demandera votre mot de passe."), free], removal: .finder)
+        let findings = [output, finding(.projectOutput, "Projets/Jeu/build/classes", "Jeu · build/classes", 9 * gigabyte, [.init(.blocking, "Utilisé en ce moment par Terminal. Quittez-le, puis recalculez."), free]), tool,
+            finding(.simulators, "/Library/Developer/CoreSimulator", "Systèmes iOS pour simulateurs", 8 * gigabyte, [.init(.reassuring, "Xcode n’est plus installé : plus rien n’utilise ces simulateurs.")], removal: .commands(["simctl runtime delete all"]))]
+        let amounts: [(StorageMapGroup, Int64)] = [(.system, 40), (.tools, 35), (.projects, 33), (.applications, 24), (.applicationData, 22), (.personal, 12), (.caches, 6), (.unmeasured, 30)]
+        let map = StorageMap(capacity: 245 * gigabyte, available: 43 * gigabyte, entries: amounts.map { group, amount in
+            StorageMapEntry(group: group, bytes: amount * gigabyte, parts: group == .unmeasured ? [] : [StorageMapPart(url: home.appendingPathComponent("Exemple"), bytes: amount * gigabyte / 2)])
+        })
+        let model = AppModel()
+        model.sidebar = .cleanup
+        model.guided.present(GuidedCleanupReport(map: map, findings: findings, generatedAt: Date()), results: [
+            GuidedRemovalResult(finding: tool, status: .cancelled, message: "Vous avez annulé la demande de macOS. Rien n’a été déplacé.")
+        ])
+        model.guided.setSelected(output, true); model.guided.setSelected(findings[1], true)
+        precondition(model.guided.selectedIDs == [output.id], "A folder in use must stay out of the selection")
+        for dark in [false, true] {
+            let page = ContentView().environmentObject(model).environmentObject(SoftwareUpdates()).environment(\.colorScheme, dark ? .dark : .light)
+            try await render(page, width: 1_000, height: 2_050, dark: dark, to: destination.appendingPathComponent("macos-guided-cleanup-\(dark ? "dark" : "light").png"))
+        }
+        let compact = ContentView().environmentObject(model).environmentObject(SoftwareUpdates()).environment(\.colorScheme, .light)
+        try await render(compact, width: 740, height: 560, dark: false, to: destination.appendingPathComponent("macos-guided-cleanup-small.png"))
+        let details = VStack { ForEach([output, findings[3]]) { GuidedFindingRow(finding: $0, startsExpanded: true) } }.padding(20)
+            .environmentObject(model).environmentObject(model.guided).buttonStyle(SoftButtonStyle()).environment(\.colorScheme, .light)
+        try await render(details, width: 760, height: 900, dark: false, to: destination.appendingPathComponent("macos-guided-details.png"))
+        let plan = await GuidedItemRemover(openFiles: { OpenFileSnapshot(uses: []) }).plan([output, tool])
+        precondition(plan.ready.isEmpty, "Invented folders must never be ready to move")
+        let confirmation = GuidedConfirmationView(plan: plan).environmentObject(model.guided).buttonStyle(SoftButtonStyle()).environment(\.colorScheme, .light)
+        try await render(confirmation, width: 640, height: 520, dark: false, to: destination.appendingPathComponent("macos-guided-confirmation.png"))
+    }
+
+    private static func render(_ content: some View, width: Double, height: Double, dark: Bool, to file: URL) async throws {
+        let hosting = NSHostingView(rootView: content.frame(width: width, height: height).background(Color(nsColor: .windowBackgroundColor)))
+        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: width, height: height), styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        window.contentView = hosting
+        hosting.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        hosting.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(200))
+        guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { throw CocoaError(.fileWriteUnknown) }
+        hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
+        guard let data = bitmap.representation(using: .png, properties: [:]), !data.isEmpty else { throw CocoaError(.fileWriteUnknown) }
+        try data.write(to: file)
+        window.close()
     }
 }

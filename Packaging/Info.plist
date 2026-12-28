@@ -53,7 +53,7 @@
     <key>NSAppDataUsageDescription</key>
     <string>StorageScope mesure les données des applications et vous permet d’examiner les résidus avant de choisir ceux à mettre dans la corbeille.</string>
     <key>NSAppleEventsUsageDescription</key>
-    <string>StorageScope demande au Finder de placer uniquement l’application que vous avez confirmée dans la corbeille lorsque macOS exige une autorisation supplémentaire.</string>
+    <string>StorageScope demande au Finder de placer dans la corbeille uniquement l’application ou l’outil que vous venez de confirmer, lorsque macOS exige une autorisation supplémentaire.</string>
     <key>NSDesktopFolderUsageDescription</key>
     <string>StorageScope analyse les fichiers du Bureau uniquement pour mesurer l’espace disque qu’ils occupent.</string>
     <key>NSDocumentsFolderUsageDescription</key>

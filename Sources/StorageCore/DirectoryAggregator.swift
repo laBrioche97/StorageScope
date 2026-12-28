@@ -109,8 +109,9 @@ public struct DirectoryAggregator: Sendable {
             let knownPaths = Array(directTotals.keys)
             for path in knownPaths where path != rootPath {
                 var parent = (path as NSString).deletingLastPathComponent
-                while isInsideRoot(parent) {
-                    if directTotals[parent] == nil { directTotals[parent] = Totals() }
+                // A parent already present fills its own ancestors in its own turn.
+                while isInsideRoot(parent), directTotals[parent] == nil {
+                    directTotals[parent] = Totals()
                     if parent == rootPath { break }
                     let next = (parent as NSString).deletingLastPathComponent
                     if next == parent { break }
@@ -120,8 +121,10 @@ public struct DirectoryAggregator: Sendable {
         }
         // A child path is always longer than its parent path, so length ordering is
         // enough for an exact bottom-up fold and cheaper than pathComponents parsing.
-        let paths = directTotals.keys.sorted { $0.count > $1.count }
-        for path in paths where path != rootPath {
+        // Lengths are read once: counting characters inside the comparison took minutes
+        // on a full disk.
+        let paths = directTotals.keys.map { (path: $0, length: $0.utf8.count) }.sorted { $0.length > $1.length }
+        for (path, _) in paths where path != rootPath {
             let parent = (path as NSString).deletingLastPathComponent
             guard isInsideRoot(parent), let child = directTotals[path] else { continue }
             var parentValue = directTotals[parent] ?? Totals()

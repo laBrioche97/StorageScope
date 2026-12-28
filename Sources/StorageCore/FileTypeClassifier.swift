@@ -115,8 +115,8 @@ public enum FileTypeClassifier {
         return nil
     }
 
-    private static func containsAny(_ value: String, _ needles: [String]) -> Bool {
-        needles.contains { value.contains($0) }
+    private static func containsAny(_ value: String, _ needles: [StaticString]) -> Bool {
+        PathMatcher.contains(value, anyOf: needles)
     }
 
     private static func isUserLibraryPath(_ value: String) -> Bool {

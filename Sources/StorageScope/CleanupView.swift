@@ -4,14 +4,16 @@ import SwiftUI
 
 struct EnhancedCleanupView: View {
     @EnvironmentObject private var model: AppModel
+    @EnvironmentObject private var guided: GuidedCleanupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
             if model.cleanupIsAnalyzing {
                 analysisView
-            } else if let report = model.displayedCleanupReport {
-                reportView(report)
+            } else if model.displayedCleanupReport != nil || guided.report != nil {
+                reportView(model.displayedCleanupReport)
+                    .task(id: model.snapshot?.scanID) { guided.analyzeIfNeeded() }
             } else if model.duplicateIsAnalyzing || model.duplicateReport != nil || model.duplicateError != nil {
                 ScrollView { DuplicateAnalysisPanel().padding(24) }
             } else if model.isScanning {
@@ -57,72 +59,78 @@ struct EnhancedCleanupView: View {
     }
 
     private var analysisWaitingView: some View {
-        VStack(spacing: 16) {
-            ProgressView().controlSize(.large)
-            Text("Indexation du volume…").font(.title2.bold())
-            Text("Le calcul du nettoyage démarrera automatiquement à la fin de cette analyse.").foregroundStyle(.secondary)
-            Button("Calculer dès que l’index est prêt") { model.calculateCleanup() }.buttonStyle(.borderedProminent)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        CleanupWaitingView(status: model.scanStatus)
+            // Asks for the calculation once; it starts by itself when the scan ends.
+            .task { model.calculateCleanup() }
     }
 
-    private func reportView(_ report: CleanupReport) -> some View {
+    private func reportView(_ report: CleanupReport?) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 18) {
                 HStack(alignment: .firstTextBaseline) {
                     VStack(alignment: .leading, spacing: 5) {
                         Text("Nettoyage conseillé").font(.largeTitle.bold())
-                        Text("Jusqu’à \(ByteCountFormatter.storage.string(fromByteCount: report.uniquePotentialBytes)) à examiner")
-                            .font(.title3).foregroundStyle(.secondary)
+                        if let volume = model.selectedVolume, volume.statisticsAvailable {
+                            Text("\(size(volume.available)) libres sur \(size(volume.capacity))")
+                                .font(.title3).foregroundStyle(.secondary)
+                        }
                     }
                     Spacer()
                     Button("Recalculer", systemImage: "arrow.clockwise") { model.calculateCleanup() }
-                        .buttonStyle(.borderedProminent)
+                        .buttonStyle(.borderedProminent).disabled(model.operationsAreBusy)
                 }
-
-                HStack {
-                    Label("Analyse rapide", systemImage: "bolt.fill").font(.headline)
-                    Spacer()
-                    Text(report.generatedAt.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-                    if report.permissionErrors > 0 {
-                        Label("Couverture partielle", systemImage: "lock.trianglebadge.exclamationmark").foregroundStyle(.orange)
-                    }
-                }
-                .padding(12).background(.blue.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
-
-                Text("Aucun élément n’est sélectionné automatiquement. Les tailles sont des bornes hautes APFS et l’espace devient disponible seulement après vidage de la Corbeille.")
-                    .font(.callout).foregroundStyle(.secondary)
                 ResultFilters()
-                HStack {
-                    Button("Sélectionner les temporaires reconnus") { model.selectRecognizedTemporaries() }.disabled(model.operationsAreBusy)
-                    Button("Tout décocher") { model.cleanupSelectedIDs.removeAll() }
-                }
-                if !model.cleanupActionMessage.isEmpty { Text(model.cleanupActionMessage).font(.callout).foregroundStyle(.secondary) }
-
-                if report.suggestions.isEmpty {
-                    ContentUnavailableView("Aucun candidat évident", systemImage: "checkmark.circle", description: Text("Les règles prudentes n’ont rien trouvé à recommander."))
-                } else {
-                    ForEach(report.suggestions.filter { !model.filteredForDisplay($0.items).isEmpty }.sorted { model.sort == .smallest ? $0.potentialBytes < $1.potentialBytes : model.sort == .name ? $0.title.localizedStandardCompare($1.title) == .orderedAscending : $0.potentialBytes > $1.potentialBytes }) { suggestion in
-                        EnhancedCleanupSuggestionCard(suggestion: suggestion)
-                    }
-                    if report.suggestions.allSatisfy({ model.filteredForDisplay($0.items).isEmpty }) { Text("Aucun élément ne correspond aux filtres. Réinitialisez-les pour retrouver les propositions.").foregroundStyle(.secondary) }
-                }
+                GuidedCleanupPanel()
+                if let report { recognizedItems(report) }
 
                 DuplicateAnalysisPanel()
             }
             .padding(24)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
+            let recognized = model.recognizedSelection
+            let selection = GuidedCleanupReport.withoutNested(guided.selectedFindings + recognized)
             HStack(spacing: 14) {
                 VStack(alignment: .leading, spacing: 4) {
-                    Text("Sélection de nettoyage : \(model.selectedCleanupItems.count) éléments").font(.headline)
-                    Text(model.selectedCleanupItems.isEmpty ? "Choisissez les éléments à examiner." : ByteCountFormatter.storage.string(fromByteCount: model.selectedCleanupItems.reduce(0) { $0 + $1.allocatedSize }) + " estimés · documents et sauvegardes conservés par défaut")
+                    Text(selection.isEmpty ? "Aucun élément choisi" : items(selection.count) + (selection.count > 1 ? " choisis" : " choisi")).font(.headline)
+                    Text(selection.isEmpty ? "Cochez ce que vous voulez récupérer. Rien ne part sans une dernière confirmation."
+                        : "Jusqu’à \(size(GuidedCleanupReport.bytes(of: selection))) à récupérer")
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Examiner la sélection…") { model.requestTrash(items: model.selectedCleanupItems) }
-                    .buttonStyle(.borderedProminent).disabled(model.selectedCleanupItems.isEmpty || model.operationsAreBusy)
+                Button("Vérifier et supprimer…") { guided.review(adding: recognized) }
+                    .buttonStyle(.borderedProminent).disabled(selection.isEmpty || model.operationsAreBusy)
             }.padding(16).background(.bar)
+        }
+    }
+
+    /// Prudent allowlist rules, below the explained findings.
+    @ViewBuilder private func recognizedItems(_ report: CleanupReport) -> some View {
+        let suggestions = model.remainingSuggestions
+        let visible = suggestions.filter { !model.filteredForDisplay($0.items).isEmpty }
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text("Caches et fichiers reconnus").font(.title2.bold())
+                Spacer()
+                if report.permissionErrors > 0 {
+                    Label("Couverture partielle", systemImage: "lock.trianglebadge.exclamationmark").foregroundStyle(.orange)
+                }
+            }
+            Text("Repérés par des règles prudentes dans l’analyse du \(report.generatedAt.formatted(date: .abbreviated, time: .shortened)). Les tailles sont des maximums.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+        HStack {
+            Button("Sélectionner les temporaires reconnus") { model.selectRecognizedTemporaries() }.disabled(model.operationsAreBusy)
+            Button("Tout décocher") { model.cleanupSelectedIDs.removeAll(); guided.selectedIDs.removeAll() }
+        }
+        if !model.cleanupActionMessage.isEmpty { Text(model.cleanupActionMessage).font(.callout).foregroundStyle(.secondary) }
+        if suggestions.isEmpty {
+            Label("Les règles prudentes n’ont rien trouvé d’autre.", systemImage: "checkmark.circle").foregroundStyle(.secondary)
+        } else {
+            ForEach(visible.sorted { model.sort == .smallest ? $0.potentialBytes < $1.potentialBytes : model.sort == .name ? $0.title.localizedStandardCompare($1.title) == .orderedAscending : $0.potentialBytes > $1.potentialBytes }) { suggestion in
+                EnhancedCleanupSuggestionCard(suggestion: suggestion)
+            }
+            if visible.isEmpty { Text("Aucun élément ne correspond aux filtres. Réinitialisez-les pour retrouver les propositions.").foregroundStyle(.secondary) }
         }
     }
 }
@@ -304,5 +312,22 @@ struct DuplicateResultsInlineView: View {
         case .finalizing: "Finalisation…"
         case nil: "Analyse des doublons…"
         }
+    }
+}
+
+/// The scan must finish first: shows that it is moving, and that nothing else is expected.
+private struct CleanupWaitingView: View {
+    @ObservedObject var status: ScanStatus
+
+    var body: some View {
+        VStack(spacing: 14) {
+            ProgressView().controlSize(.large)
+            Text(status.isFinalizing ? "Analyse du disque : dernière étape…" : "Analyse du disque en cours…").font(.title2.bold())
+            Text("\(status.progress.filesScanned.formatted(.number.locale(Locale(identifier: "fr_FR")))) fichiers lus").font(.headline).monospacedDigit()
+            Text("Comptez plusieurs minutes pour un disque entier. Le nettoyage se calcule ensuite tout seul : vous pouvez faire autre chose.")
+                .foregroundStyle(.secondary).multilineTextAlignment(.center).frame(maxWidth: 460)
+        }
+        .padding(30)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 }

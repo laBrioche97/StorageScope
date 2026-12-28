@@ -111,6 +111,11 @@ public struct DirectoryBrowserService: Sendable {
                     return
                 }
 
+                guard !CloudPlaceholders.isPlaceholder(requested) else {
+                    finishWithIssue("Ce dossier est seulement dans iCloud : son contenu n’occupe pas ce Mac. Ouvrez-le dans le Finder pour le télécharger.")
+                    return
+                }
+
                 let keys: Set<URLResourceKey> = [
                     .isRegularFileKey, .isDirectoryKey, .isSymbolicLinkKey, .isPackageKey,
                     .isHiddenKey, .fileSizeKey, .fileAllocatedSizeKey,

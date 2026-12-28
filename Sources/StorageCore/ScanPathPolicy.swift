@@ -72,6 +72,8 @@ public struct ScanPathPolicy: Sendable {
 final class ScanIdentityReader {
     private var parent = ""
     private var descriptor: Int32 = -1
+    /// Whether the last entry read is kept only in the cloud.
+    private(set) var isPlaceholder = false
     deinit { if descriptor >= 0 { close(descriptor) } }
     func identity(path: String) -> FileIdentity? {
         let nextParent = (path as NSString).deletingLastPathComponent
@@ -82,9 +84,12 @@ final class ScanIdentityReader {
         }
         var info = stat()
         let name = (path as NSString).lastPathComponent
+        isPlaceholder = false
         if descriptor >= 0, fstatat(descriptor, name, &info, AT_SYMLINK_NOFOLLOW) == 0 {
+            isPlaceholder = CloudPlaceholders.isPlaceholder(info)
             return FileIdentity(deviceID: FileIdentity.deviceID(fromRawValue: info.st_dev), inode: UInt64(info.st_ino), fileType: UInt16(info.st_mode & S_IFMT))
         }
+        isPlaceholder = CloudPlaceholders.isPlaceholder(URL(fileURLWithPath: path))
         return ScanPathPolicy.identity(URL(fileURLWithPath: path))
     }
 }

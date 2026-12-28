@@ -9,6 +9,8 @@ Dans **Applications et jeux**, choisissez une application, puis **Vérifier la d
 - Une **authentification administrateur** peut être demandée par macOS. Saisissez vos identifiants uniquement dans sa fenêtre système ; StorageScope ne les collecte pas.
 - Les **données d’autres applications** et l’**Accès complet au disque** concernent la lecture des bibliothèques protégées. Ils ne remplacent ni Gestion des apps ni les droits administrateur. Une analyse partielle reste utilisable.
 
+Dans **Nettoyage conseillé**, la même demande au Finder sert à retirer un outil que vous avez confirmé et qui appartient à l’administrateur, par exemple un compilateur dans `/opt`. Le mot de passe se saisit dans la fenêtre de macOS, jamais dans StorageScope. Si vous annulez, l’outil reste en place.
+
 Après un changement de réglages, revenez dans StorageScope et continuez avec votre sélection. L’identité de l’application est revérifiée. Si macOS exige un redémarrage pour appliquer un accès, quittez puis relancez StorageScope et préparez à nouveau la sélection.
 
 ## Méthodes officielles et résultats

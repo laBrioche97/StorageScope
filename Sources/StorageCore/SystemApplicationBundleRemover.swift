@@ -74,14 +74,14 @@ public actor SystemApplicationBundleRemover: ApplicationBundleRemoving {
         catch { return .init(.failed, message: error.localizedDescription) }
         if Task.isCancelled { return .init(.cancelled) }
         try? OperationJournal.append(operation: "désinstallation", path: request.url.path, status: "préparé")
-        var response: RecycleResponse = await withCheckedContinuation { continuation in
+        var response: FinderRecycler.Response = await withCheckedContinuation { continuation in
                 Task { @MainActor in
                     do { try Self.validate(request) }
-                    catch { continuation.resume(returning: RecycleResponse(message: error.localizedDescription)); return }
+                    catch { continuation.resume(returning: FinderRecycler.Response(message: error.localizedDescription)); return }
                     NSWorkspace.shared.recycle([request.url]) { locations, error in
                         let failure = error as NSError?
                         let destination = locations.first { $0.key.standardizedFileURL.path == request.url.standardizedFileURL.path }?.value
-                        continuation.resume(returning: RecycleResponse(url: destination,
+                        continuation.resume(returning: FinderRecycler.Response(url: destination,
                             domain: failure?.domain, code: failure?.code, message: failure?.localizedDescription))
                     }
                 }
@@ -94,10 +94,10 @@ public actor SystemApplicationBundleRemover: ApplicationBundleRemoving {
                 try Self.validate(request)
                 var destination: NSURL?
                 try FileManager.default.trashItem(at: request.url, resultingItemURL: &destination)
-                response = RecycleResponse(url: destination as URL?)
+                response = FinderRecycler.Response(url: destination as URL?)
             } catch {
                 let error = error as NSError
-                response = RecycleResponse(domain: error.domain, code: error.code, message: error.localizedDescription)
+                response = FinderRecycler.Response(domain: error.domain, code: error.code, message: error.localizedDescription)
             }
         }
         if Self.mayContinueWithFinder(userAccepted: allowFinderAuthorization,
@@ -106,7 +106,7 @@ public actor SystemApplicationBundleRemover: ApplicationBundleRemoving {
             // Only the explicit Continue action can request Finder automation.
             // First retry the system operation: newly granted App Management may
             // already suffice, without asking for another permission.
-            response = await Task.detached(priority: .userInitiated) { Self.recycleWithFinder(request) }.value
+            response = await Task.detached(priority: .userInitiated) { FinderRecycler.recycle(request.url) { try Self.validate(request) } }.value
         }
         if Self.identity(request.url) == nil,
            response.url.map({ Self.identity($0) == request.identity }) != true {
@@ -142,48 +142,10 @@ public actor SystemApplicationBundleRemover: ApplicationBundleRemoving {
         return result
     }
 
-    private struct RecycleResponse: Sendable {
-        var backend: String = "macOS"
-        var url: URL? = nil
-        var domain: String? = nil
-        var code: Int? = nil
-        var message: String? = nil
-    }
-
-    private static func isPermissionFailure(_ result: RecycleResponse) -> Bool {
+    private static func isPermissionFailure(_ result: FinderRecycler.Response) -> Bool {
         (result.domain == NSCocoaErrorDomain && [NSFileWriteNoPermissionError, NSFileReadNoPermissionError].contains(result.code ?? 0))
             || (result.domain == NSPOSIXErrorDomain && [Int(EACCES), Int(EPERM)].contains(result.code ?? 0))
             || [Int(permErr), -5000].contains(result.code ?? 0)
-    }
-
-    private static func recycleWithFinder(_ request: ApplicationBundleRemovalRequest) -> RecycleResponse {
-        autoreleasepool {
-            let target = NSAppleEventDescriptor(bundleIdentifier: "com.apple.finder")
-            let permission = AEDeterminePermissionToAutomateTarget(target.aeDesc, FinderRecycleProtocol.eventClass, FinderRecycleProtocol.eventID, true)
-            guard permission == noErr else { return RecycleResponse(backend: "Finder", domain: NSOSStatusErrorDomain, code: Int(permission), message: "Le Finder n’a pas été autorisé.") }
-            do {
-                try validate(request) // The authorization dialog may have stayed open.
-                let event = FinderRecycleProtocol.deleteEvent(for: request.url)
-                let reply = try event.sendEvent(options: FinderRecycleProtocol.sendOptions, timeout: 120)
-                if let error = reply.paramDescriptor(forKeyword: AEKeyword(keyErrorNumber)), error.int32Value != 0 {
-                    return RecycleResponse(backend: "Finder", domain: NSOSStatusErrorDomain, code: Int(error.int32Value),
-                        message: reply.paramDescriptor(forKeyword: AEKeyword(keyErrorString))?.stringValue)
-                }
-                let object = reply.paramDescriptor(forKeyword: AEKeyword(keyDirectObject))
-                var address = FinderRecycleProtocol.fileURL(object)
-                if address == nil, let object = FinderRecycleProtocol.firstObject(object),
-                   object.descriptorType == typeObjectSpecifier,
-                   let query = FinderRecycleProtocol.urlPropertyEvent(for: object),
-                   let answer = try? query.sendEvent(options: [.waitForReply, .neverInteract], timeout: 10) {
-                    address = FinderRecycleProtocol.fileURL(answer.paramDescriptor(forKeyword: AEKeyword(keyDirectObject)))
-                }
-                return RecycleResponse(backend: "Finder", url: address,
-                    message: address == nil ? "Le Finder n’a fourni aucune destination. Type de réponse : \(reply.descriptorType)." : nil)
-            } catch {
-                let error = error as NSError
-                return RecycleResponse(backend: "Finder", domain: error.domain, code: error.code, message: error.localizedDescription)
-            }
-        }
     }
 
     private static func findTrashedBundle(_ request: ApplicationBundleRemovalRequest) -> URL? {

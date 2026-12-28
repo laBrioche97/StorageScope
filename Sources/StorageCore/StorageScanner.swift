@@ -29,6 +29,7 @@ public final class StorageScanner: @unchecked Sendable {
                 defer { Task { await RecursiveReadBudget.shared.release() } }
                 let standardizedRoot = Self.canonicalURL(for: root)
                 let policy = ScanPathPolicy(root: standardizedRoot)
+                CloudPlaceholders.neverDownload()
                 let identityReader = ScanIdentityReader()
                 let checkpoint = JournalCheckpoint.capture(root: standardizedRoot)
                 let scanID = UUID()
@@ -202,6 +203,9 @@ public final class StorageScanner: @unchecked Sendable {
                         let isDirectory = values.isDirectory == true
                         let isPackage = values.isPackage == true
                         let identity = identityReader.identity(path: progress.currentPath)
+                        // The folder itself is kept in the index; its contents take no
+                        // space here and reading them would start a download.
+                        if isDirectory, identityReader.isPlaceholder { enumerator.skipDescendants() }
                         if isDirectory, let identity, !policy.acceptsDevice(identity) {
                             enumerator.skipDescendants()
                             progress.skippedItems = SaturatingArithmetic.addNonnegative(progress.skippedItems, 1)

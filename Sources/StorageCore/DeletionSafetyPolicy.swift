@@ -40,9 +40,9 @@ public enum DeletionSafetyPolicy {
         ".Trash", ".ssh", ".gnupg", ".aws", ".kube", ".config", ".docker",
         ".local", ".password-store"
     ]
-    private static let sensitivePackageMarkers = [
-        ".photoslibrary", ".photolibrary", ".aplibrary", ".musiclibrary", ".imovielibrary",
-        ".fcpbundle", ".vmwarevm", ".pvm", ".utm", ".sparsebundle", ".backupdb"
+    private static let sensitivePackageMarkers: [StaticString] = [
+        ".photoslibrary/", ".photolibrary/", ".aplibrary/", ".musiclibrary/", ".imovielibrary/",
+        ".fcpbundle/", ".vmwarevm/", ".pvm/", ".utm/", ".sparsebundle/", ".backupdb/"
     ]
 
     public static func isProtectedForUserSelection(
@@ -220,10 +220,8 @@ public enum DeletionSafetyPolicy {
     }
 
     private static func containsSensitivePackage(_ path: String) -> Bool {
-        let value = path.lowercased()
-        return sensitivePackageMarkers.contains { marker in
-            value.hasSuffix(marker) || value.contains(marker + "/")
-        }
+        // The closing slash makes a package itself match like anything inside it.
+        PathMatcher.contains(path.lowercased() + "/", anyOf: sensitivePackageMarkers)
     }
 
     private static func safeAppend(relativePath: String, to root: URL) -> URL? {

@@ -110,9 +110,11 @@ final class AppModel: ObservableObject {
     @Published var trashIsWorking = false
     @Published var gameUninstallIsWorking = false
     @Published var updateIsWorking = false
+    @Published var guidedIsWorking = false
+    let guided = GuidedCleanupModel()
     var operationsAreBusy: Bool { updateIsWorking || localOperationsAreBusy }
     var localOperationsAreBusy: Bool {
-        isScanning || cleanupIsAnalyzing || duplicateIsAnalyzing || uninstallIsWorking || trashIsWorking || gameUninstallIsWorking || emptyTrashStep == .running
+        isScanning || cleanupIsAnalyzing || duplicateIsAnalyzing || uninstallIsWorking || trashIsWorking || gameUninstallIsWorking || guidedIsWorking || emptyTrashStep == .running
     }
     private struct SectionFilters {
         var search: String; var size: SizeFilter; var category: ItemCategory?; var order: ItemSort; var kind: FileKindFilter
@@ -340,6 +342,7 @@ final class AppModel: ObservableObject {
         let mounted = StorageService.mountedVolumes()
         volumes = mounted
         selectedVolumeID = mounted.first(where: { $0.url.path == "/" })?.id ?? mounted.first?.id ?? "/"
+        guided.attach(self)
     }
 
     var selectedVolume: StorageVolume? { volumes.first { $0.id == selectedVolumeID } }
@@ -467,6 +470,7 @@ final class AppModel: ObservableObject {
         isScanning = true
         liveSummary = nil
         validatedCleanupReport = nil
+        guided.reset()
         duplicateReport = nil
         duplicateSelectedIDs.removeAll()
         scanStatus.begin(expectedItemCount: previousCount)
@@ -561,6 +565,7 @@ final class AppModel: ObservableObject {
         snapshot = nil
         liveSummary = nil
         validatedCleanupReport = nil
+        guided.reset()
         cleanupTask?.cancel()
         cleanupIsAnalyzing = false
         cancelDuplicateAnalysis()
@@ -589,14 +594,14 @@ final class AppModel: ObservableObject {
             stopScan(); stopIndexSynchronization(); indexFreshness = .disconnected; indexStatusMessage = "Le stockage a été déconnecté."
             browseTask?.cancel(); browseGeneration = UUID()
             bubbleTask?.cancel(); bubbleGeneration = UUID(); bubbleFrame = nil
-            currentDirectory = nil; explorerItems = []; snapshot = nil; liveSummary = nil
+            currentDirectory = nil; explorerItems = []; snapshot = nil; liveSummary = nil; guided.reset()
             choosingExplorerStorage = true
             storageChoiceMessage = "Le stockage actif a été déconnecté. Choisissez un autre stockage."
         } else if previousRoot != selectedVolume?.url {
             stopScan(); stopIndexSynchronization(); scanGeneration = UUID()
             browseTask?.cancel(); browseGeneration = UUID(); directoryIndexStore = nil
             snapshot = nil; liveSummary = nil; currentDirectory = nil; explorerItems = []; bubbleFrame = nil
-            cleanupTask?.cancel(); validatedCleanupReport = nil; cancelDuplicateAnalysis()
+            cleanupTask?.cancel(); validatedCleanupReport = nil; guided.reset(); cancelDuplicateAnalysis()
             selectedIDs.removeAll(); cleanupSelectedIDs.removeAll()
             indexFreshness = .requiresScan; scanNeedsRefresh = true
             indexStatusMessage = "Le point de montage a changé. Une analyse complète vérifie cette nouvelle racine."
@@ -898,7 +903,7 @@ final class AppModel: ObservableObject {
             refreshTrashSummary(force: true)
             recoverableTrashBytes = max(0, recoverableTrashBytes - result.deletedBytesUpperBound)
             refreshVolumes()
-            validatedCleanupReport = nil
+            validatedCleanupReport = displayedCleanupReport?.removing(paths: inventory.items.map(\.trashRoot.path))
             duplicateReport = nil
             if let old = snapshot {
                 snapshot = ScanSnapshot(
@@ -930,7 +935,7 @@ final class AppModel: ObservableObject {
 
     func calculateCleanup() {
         guard !cleanupIsAnalyzing else { return }
-        guard let report = snapshot?.cleanupReport else {
+        guard let report = displayedCleanupReport else {
             pendingCleanupAnalysis = true
             if !isScanning { startScan() }
             return
@@ -950,6 +955,7 @@ final class AppModel: ObservableObject {
                     validatedCleanupReport = value
                     cleanupIsAnalyzing = false
                     cleanupProgress = nil
+                    guided.analyze()
                 case .cancelled:
                     cleanupIsAnalyzing = false
                     cleanupProgress = nil
@@ -1292,21 +1298,10 @@ final class AppModel: ObservableObject {
             let trashedPaths = Set(results.filter { $0.status == .trashed }.map { $0.originalURL.standardizedFileURL.path })
             let succeeded = items.filter { trashedPaths.contains($0.url.standardizedFileURL.path) }
             if !succeeded.isEmpty {
-                refreshTrashSummary(force: true)
                 recoverableTrashBytes += results.reduce(0) {
                     $0 + ($1.status == .trashed ? $1.allocatedBytesUpperBound : 0)
                 }
-                removeFromSnapshot(succeeded)
-                if let directoryIndexStore {
-                    for item in succeeded where item.isDirectory {
-                        _ = try? await directoryIndexStore.removeSubtree(at: item.url.path)
-                    }
-                }
-                selectedIDs.removeAll()
-                duplicateSelectedIDs.removeAll()
-                duplicateReport = nil
-                validatedCleanupReport = nil
-                refreshVolumes()
+                await forget(succeeded)
                 if sidebar == .explorer, let directory = currentDirectory {
                     loadExplorerDirectory(directory)
                 }
@@ -1314,6 +1309,30 @@ final class AppModel: ObservableObject {
             let failures = results.filter { $0.status == .failed }
             alertMessage = "\(succeeded.count) élément(s) dans la Corbeille, \(failures.count) échec(s). L’espace sera libéré après vidage de la Corbeille.\n" + failures.prefix(3).compactMap(\.errorDescription).joined(separator: "\n")
         }
+    }
+
+    /// Items that have just left their place, whatever screen asked for it.
+    private func forget(_ items: [FileSystemItem]) async {
+        let remaining = displayedCleanupReport?.removing(paths: items.map(\.url.path))
+        refreshTrashSummary(force: true)
+        removeFromSnapshot(items)
+        if let directoryIndexStore {
+            for item in items where item.isDirectory {
+                _ = try? await directoryIndexStore.removeSubtree(at: item.url.path)
+            }
+        }
+        selectedIDs.removeAll()
+        duplicateSelectedIDs.removeAll()
+        duplicateReport = nil
+        validatedCleanupReport = remaining
+        refreshVolumes()
+    }
+
+    func registerGuidedRemoval(_ findings: [GuidedFinding]) async {
+        guard !findings.isEmpty else { return }
+        recoverableTrashBytes = findings.reduce(recoverableTrashBytes) { $0 + $1.size.reclaimableBytes }
+        await forget(findings.map(\.item))
+        cleanupSelectedIDs.subtract(findings.map(\.id))
     }
 
     func invalidateExplorerCacheAfterMutation() {

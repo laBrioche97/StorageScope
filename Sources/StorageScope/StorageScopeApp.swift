@@ -1,3 +1,4 @@
+import StorageCore
 import SwiftUI
 
 @main
@@ -5,6 +6,8 @@ struct StorageScopeApp: App {
     @NSApplicationDelegateAdaptor(DiagnosticLifecycle.self) private var lifecycle
     @StateObject private var model = AppModel()
     @StateObject private var updates = SoftwareUpdates()
+
+    init() { CloudPlaceholders.neverDownload() }
 
     var body: some Scene {
         WindowGroup {

@@ -8,8 +8,8 @@ enum ValidationError: Error, CustomStringConvertible {
     }
 }
 
-func expect(_ condition: @autoclosure () -> Bool, _ message: String) throws {
-    guard condition() else { throw ValidationError.failed(message) }
+func expect(_ condition: @autoclosure () throws -> Bool, _ message: String) throws {
+    guard try condition() else { throw ValidationError.failed(message) }
 }
 
 func testAggregation() throws {
@@ -55,6 +55,16 @@ func testConsumingAggregationMatchesSnapshot() throws {
     ))
     try expect(totalsOnly.contents(with: []).isEmpty,
         "Le scanner doit pouvoir agréger les octets sans retenir d’enfants fichiers")
+
+    // Several levels that the enumeration never announced, on both sides of a known folder.
+    var sparse = DirectoryAggregator(root: root, maxRetainedFileChildren: 0)
+    sparse.registerDirectory(FileSystemItem(url: root.appendingPathComponent("a/b/c"), logicalSize: 0, allocatedSize: 0, isDirectory: true))
+    for (path, size) in [("a/b/c/d/e/un.bin", Int64(100)), ("a/é/deux.bin", 20), ("trois.bin", 3)] {
+        sparse.addFile(FileSystemItem(url: root.appendingPathComponent(path), logicalSize: size, allocatedSize: size, isDirectory: false))
+    }
+    let totals = Dictionary(uniqueKeysWithValues: sparse.takeDirectoryItems().map { ($0.url.path, $0.allocatedSize) })
+    let expected: [String: Int64] = ["": 123, "/a": 120, "/a/b": 100, "/a/b/c": 100, "/a/b/c/d": 100, "/a/b/c/d/e": 100, "/a/é": 20]
+    try expect(totals == Dictionary(uniqueKeysWithValues: expected.map { (root.path + $0.key, $0.value) }), "Chaque dossier intermédiaire doit recevoir son total une seule fois : \(totals)")
 }
 
 func testClassificationAndSafety() throws {
@@ -590,6 +600,7 @@ struct StorageCoreTests {
         let tests: [(String, () async throws -> Void)] = [
             ("Arborescence persistante et reprise réelle FSEvents", { try await testPersistentTreeAndJournal() }),
             ("Reprise partielle sans bloquer les dossiers lisibles", { try await testPartialJournalReconciliation() }),
+            ("Retrait exact d’un dossier de l’index", { try await testSubtreeRemovalKeepsNeighbours() }),
             ("Identité et regroupement du journal", { try testJournalPlanningAndIdentity() }),
             ("Autorisations applicatives et identité", { try await testApplicationAuthorizationBoundaries() }),
             ("Budget commun de lectures récursives", { try await testSharedRecursiveReadBudget() }),
@@ -623,6 +634,15 @@ struct StorageCoreTests {
             ("Corbeille : accès, tailles inconnues et entrées conservées", { try testTrashInventoryStates() }),
             ("Identité avant confirmation", { try await testPreparedTrashRejectsSubstitution() }),
             ("Bundle ID et app Explorer", { try await testBundleIdentifierAndExplorerApplicationIdentity() }),
+            ("Taille réellement récupérable et liens physiques", { try testReclaimableMeasure() }),
+            ("Programmes utilisant un dossier", { try testOpenFileInspector() }),
+            ("Lecture Git : travail non enregistré ou non envoyé", { try testGitRepositoryInspector() }),
+            ("Lecture Git : formats inconnus et adresses", { try testGitReaderBoundaries() }),
+            ("Nettoyage guidé : éléments proposés et protégés", { try await testGuidedCleanupFindings() }),
+            ("Nettoyage guidé : carte du disque sans double compte", { try await testStorageMap() }),
+            ("Nettoyage guidé : emplacements autorisés", { try testGuidedRemovalPolicy() }),
+            ("Repères de chemins et dossiers restés dans le cloud", { try testPathMarkersAndCloudPlaceholders() }),
+            ("Nettoyage guidé : déplacement réel et revérification", { try await testGuidedRemoval() }),
             ("Débit du scanner", { try await testScannerThroughput() })
         ]
         var failures = 0

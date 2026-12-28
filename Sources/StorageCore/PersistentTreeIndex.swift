@@ -47,7 +47,9 @@ extension DirectoryIndexStore {
             );
             CREATE INDEX IF NOT EXISTS tree_parent ON tree_items(generation, parent_path);
             CREATE INDEX IF NOT EXISTS tree_sizes ON tree_items(generation, is_directory, allocated_size DESC);
-            CREATE INDEX IF NOT EXISTS tree_categories ON tree_items(generation, is_directory, category, allocated_size DESC);
+            DROP INDEX IF EXISTS tree_categories;
+            CREATE INDEX IF NOT EXISTS tree_category_totals ON tree_items(generation, is_directory, category, allocated_size DESC, logical_size);
+            CREATE INDEX IF NOT EXISTS tree_cleanup ON tree_items(generation) WHERE cleanup_candidate = 1;
             """, operation: "préparation de l’arborescence", database: requireDatabase())
     }
 
@@ -58,7 +60,7 @@ extension DirectoryIndexStore {
         try Self.execute("BEGIN IMMEDIATE", operation: "nouvelle génération temporaire", database: db)
         do {
             guard generation.uuidString != (try metadataValue("tree_generation")) else { throw DirectoryIndexError.unavailable }
-            let statement = try Self.prepare("DELETE FROM tree_items WHERE generation <> ?", operation: "nettoyage des générations temporaires", database: db)
+            let statement = try Self.prepare("DELETE FROM tree_items WHERE generation < ?1 OR generation > ?1", operation: "nettoyage des générations temporaires", database: db)
             defer { sqlite3_finalize(statement) }
             try Self.bindText(try metadataValue("tree_generation") ?? "", at: 1, to: statement, database: db)
             try Self.stepDone(statement, operation: "nettoyage des générations temporaires", database: db)
@@ -125,11 +127,13 @@ extension DirectoryIndexStore {
                 try Task.checkCancellation()
                 let path = replacement.directory.path
                 try validatePath(path)
-                let prefix = path == "/" ? "/" : path + "/"
-                let predicate = replacement.recursive ? "(path = ? OR substr(path, 1, length(?)) = ?)" : "(path = ? OR parent_path = ?)"
-                let statement = try Self.prepare("INSERT OR IGNORE INTO staged_valid_paths SELECT path FROM tree_items WHERE generation = ? AND \(predicate)", operation: "conservation des chemins validés", database: db)
+                // Two exact searches for a shallow folder: joined with OR, they read every staged row.
+                let selection = "SELECT path FROM tree_items WHERE generation = ? AND "
+                let query = replacement.recursive ? selection + Self.subtreePredicate : selection + "path = ? UNION ALL " + selection + "parent_path = ?"
+                let statement = try Self.prepare("INSERT OR IGNORE INTO staged_valid_paths " + query, operation: "conservation des chemins validés", database: db)
                 defer { sqlite3_finalize(statement) }
-                let arguments = replacement.recursive ? [generation.uuidString, path, prefix, prefix] : [generation.uuidString, path, path]
+                let staged = generation.uuidString
+                let arguments = replacement.recursive ? [staged] + Self.subtreeArguments(path) : [staged, path, staged, path]
                 for (index, value) in arguments.enumerated() { try Self.bindText(value, at: Int32(index + 1), to: statement, database: db) }
                 try Self.stepDone(statement, operation: "conservation des chemins validés", database: db)
             }
@@ -218,7 +222,7 @@ extension DirectoryIndexStore {
             // descendants too; a shallow parent refresh must not leave ghosts.
             for replacement in replacements where !replacement.recursive {
                 let oldChildren = try children(of: replacement.directory.path).filter { $0.path != replacement.directory.path }
-                let freshChildren = try treeItems(generation: staged.uuidString, predicate: "parent_path = ? AND is_directory = 1", arguments: [replacement.directory.path])
+                let freshChildren = try treeItems(generation: staged.uuidString, predicate: "parent_path = ? AND +is_directory = 1", arguments: [replacement.directory.path])
                 let names = Set(freshChildren.map { $0.url.path })
                 for removed in oldChildren where !names.contains(removed.path) {
                     try deleteTreeSubtree(removed.path, generation: generation)
@@ -228,10 +232,10 @@ extension DirectoryIndexStore {
             for replacement in replacements {
                 let path = replacement.directory.standardized.path
                 try validatePath(path)
-                let predicate = replacement.recursive ? "(path = ? OR substr(path, 1, length(?)) = ?)" : "(parent_path = ? AND path <> ?)"
+                let predicate = replacement.recursive ? Self.subtreePredicate : "(parent_path = ? AND path <> ?)"
                 let stmt = try Self.prepare("DELETE FROM tree_items WHERE generation = ? AND \(predicate)", operation: "remplacement des métadonnées", database: db)
                 defer { sqlite3_finalize(stmt) }
-                let args = replacement.recursive ? [generation, path, path == "/" ? "/" : path + "/", path == "/" ? "/" : path + "/"] : [generation, path, path]
+                let args = [generation] + (replacement.recursive ? Self.subtreeArguments(path) : [path, path])
                 for (i, value) in args.enumerated() { try Self.bindText(value, at: Int32(i + 1), to: stmt, database: db) }
                 try Self.stepDone(stmt, operation: "remplacement des métadonnées", database: db)
                 if replacement.recursive { try removeSubtree(at: path) }
@@ -249,13 +253,12 @@ extension DirectoryIndexStore {
             try Self.bindText(generation, at: 1, to: merge, database: db); try Self.bindText(staged.uuidString, at: 2, to: merge, database: db)
             try Self.stepDone(merge, operation: "fusion des changements", database: db)
             try rebuildAffectedDirectories(affected, generation: generation)
+            var completed = DirtyFolders()
+            completed.insert(replacements)
             let unresolvedCandidates = old.snapshot.issues.filter { issue in
-                !replacements.contains { replacement in
-                    if issue.path == replacement.directory.path { return true }
-                    if replacement.recursive { return issue.path.hasPrefix(replacement.directory.path == "/" ? "/" : replacement.directory.path + "/") }
-                    let url = URL(fileURLWithPath: issue.path)
-                    return url.deletingLastPathComponent().path == replacement.directory.path && ScanPathPolicy.identity(url)?.fileType != UInt16(S_IFDIR)
-                }
+                if completed.covers(issue.path, recursive: false) { return false }
+                let url = URL(fileURLWithPath: issue.path)
+                return !completed.contains(url.deletingLastPathComponent().path) || ScanPathPolicy.identity(url)?.fileType == UInt16(S_IFDIR)
             } + issues
             var seenIssues = Set<[String]>()
             let unresolved = unresolvedCandidates.filter { seenIssues.insert([$0.path, $0.message, String($0.isPermissionError)]).inserted }
@@ -270,20 +273,20 @@ extension DirectoryIndexStore {
 
     private func deleteTreeSubtree(_ path: String, generation: String) throws {
         let db = try requireDatabase()
-        let stmt = try Self.prepare("DELETE FROM tree_items WHERE generation = ? AND (path = ? OR substr(path,1,length(?)) = ?)", operation: "retrait des descendants disparus", database: db)
+        let stmt = try Self.prepare("DELETE FROM tree_items WHERE generation = ? AND \(Self.subtreePredicate)", operation: "retrait des descendants disparus", database: db)
         defer { sqlite3_finalize(stmt) }
-        for (i, value) in [generation, path, path + "/", path + "/"].enumerated() { try Self.bindText(value, at: Int32(i + 1), to: stmt, database: db) }
+        for (i, value) in ([generation] + Self.subtreeArguments(path)).enumerated() { try Self.bindText(value, at: Int32(i + 1), to: stmt, database: db) }
         try Self.stepDone(stmt, operation: "retrait des descendants disparus", database: db)
     }
 
     private func rebuildAffectedDirectories(_ paths: Set<String>, generation: String) throws {
         let db = try requireDatabase()
-        for path in paths.sorted(by: { $0.count > $1.count }) {
+        for path in paths.sorted(by: { $0.utf8.count > $1.utf8.count }) {
             try Task.checkCancellation()
             let item = try treeItems(generation: generation, predicate: "path = ? AND is_directory = 1", arguments: [path]).first
             if item == nil && path != root.path { continue }
             let base = item ?? FileSystemItem(url: root, logicalSize: 0, allocatedSize: 0, isDirectory: true)
-            let count = try Self.prepare("SELECT COALESCE(SUM(logical_size),0), COALESCE(SUM(allocated_size),0), COUNT(*) FROM tree_items WHERE generation = ? AND parent_path = ? AND is_directory = 0", operation: "total des fichiers modifiés", database: db)
+            let count = try Self.prepare("SELECT COALESCE(SUM(logical_size),0), COALESCE(SUM(allocated_size),0), COUNT(*) FROM tree_items WHERE generation = ? AND parent_path = ? AND +is_directory = 0", operation: "total des fichiers modifiés", database: db)
             defer { sqlite3_finalize(count) }
             try Self.bindText(generation, at: 1, to: count, database: db); try Self.bindText(path, at: 2, to: count, database: db)
             guard sqlite3_step(count) == SQLITE_ROW else { throw DirectoryIndexError.unavailable }
@@ -297,13 +300,20 @@ extension DirectoryIndexStore {
 
     private func makeTreeSnapshot(old: ScanSnapshot, generation: String, issues: [ScanIssue]) throws -> ScanSnapshot {
         let db = try requireDatabase()
-        var categories: [CategorySummary] = []
-        for category in ItemCategory.allCases {
-            let stmt = try Self.prepare("SELECT COALESCE(SUM(logical_size),0), COALESCE(SUM(allocated_size),0), COUNT(*) FROM tree_items WHERE generation = ? AND category = ? AND is_directory = 0", operation: "actualisation des catégories", database: db)
-            defer { sqlite3_finalize(stmt) }
-            try Self.bindText(generation, at: 1, to: stmt, database: db); try Self.bindText(category.rawValue, at: 2, to: stmt, database: db)
-            guard sqlite3_step(stmt) == SQLITE_ROW else { throw DirectoryIndexError.unavailable }
-            categories.append(CategorySummary(category: category, logicalBytes: sqlite3_column_int64(stmt, 0), allocatedBytes: sqlite3_column_int64(stmt, 1), fileCount: Int(sqlite3_column_int64(stmt, 2)), topContributors: try treeItems(generation: generation, predicate: "is_directory = 0 AND category = ?", arguments: [category.rawValue], suffix: "ORDER BY allocated_size DESC, path LIMIT 500")))
+        // Answered by tree_category_totals alone: no file of the disk is looked up separately.
+        let sums = try Self.prepare("SELECT category, COALESCE(SUM(logical_size),0), COALESCE(SUM(allocated_size),0), COUNT(*) FROM tree_items WHERE generation = ? AND is_directory = 0 GROUP BY category", operation: "actualisation des catégories", database: db)
+        defer { sqlite3_finalize(sums) }
+        try Self.bindText(generation, at: 1, to: sums, database: db)
+        var totalsByCategory: [String: (logical: Int64, allocated: Int64, files: Int)] = [:]
+        while true {
+            let code = sqlite3_step(sums)
+            if code == SQLITE_DONE { break }
+            guard code == SQLITE_ROW else { throw DirectoryIndexError.unavailable }
+            totalsByCategory[String(cString: sqlite3_column_text(sums, 0))] = (sqlite3_column_int64(sums, 1), sqlite3_column_int64(sums, 2), Int(sqlite3_column_int64(sums, 3)))
+        }
+        let categories = try ItemCategory.allCases.map { category in
+            let total = totalsByCategory[category.rawValue] ?? (0, 0, 0)
+            return CategorySummary(category: category, logicalBytes: total.logical, allocatedBytes: total.allocated, fileCount: total.files, topContributors: total.files == 0 ? [] : try treeItems(generation: generation, predicate: "is_directory = 0 AND category = ?", arguments: [category.rawValue], suffix: "ORDER BY allocated_size DESC, path LIMIT 500"))
         }
         let report = CategoryReport(summaries: categories, permissionErrors: issues.filter(\.isPermissionError).count, isComplete: true)
         let directories = try Self.prepare("SELECT \(Self.summaryColumns) FROM directories ORDER BY allocated_size DESC, path LIMIT 2000", operation: "actualisation des dossiers principaux", database: db)
@@ -316,15 +326,24 @@ extension DirectoryIndexStore {
             tops.append(Self.decodeSummary(directories, volumeID: volumeID).fileSystemItem)
         }
         var cleanup = CleanupAnalyzer()
-        for item in try treeItems(generation: generation, predicate: "is_directory = 0 AND cleanup_candidate = 1") { cleanup.observeFile(item) }
-        let allDirs = try treeItems(generation: generation, predicate: "is_directory = 1")
-        let totals = try summaries(forPaths: allDirs.map { $0.url.path })
-        let directoryItems = allDirs.compactMap { item -> FileSystemItem? in
+        for item in try treeItems(generation: generation, predicate: "+is_directory = 0 AND cleanup_candidate = 1") { cleanup.observeFile(item) }
+        // Only the folders a cleanup rule can keep are decoded, not every folder of the disk.
+        let trash = cleanup.trashPath
+        let candidates = try treeItems(generation: generation, predicate: "+is_directory = 1 AND path IN (SELECT path FROM directories WHERE allocated_size >= \(CleanupAnalyzer.minimumDirectoryBytes) OR path = ?)", arguments: [trash])
+        let totals = try summaries(forPaths: candidates.map { $0.url.path })
+        let counted = try Self.prepare("SELECT COUNT(*) FROM tree_items WHERE generation = ?1 AND is_directory = 1 UNION ALL SELECT COUNT(*) FROM tree_items WHERE generation = ?1 AND path = ?2 AND is_directory = 1", operation: "nombre de dossiers", database: db)
+        defer { sqlite3_finalize(counted) }
+        try Self.bindText(generation, at: 1, to: counted, database: db); try Self.bindText(root.path, at: 2, to: counted, database: db)
+        guard sqlite3_step(counted) == SQLITE_ROW else { throw DirectoryIndexError.unavailable }
+        var directoryCount = Int(sqlite3_column_int64(counted, 0))
+        guard sqlite3_step(counted) == SQLITE_ROW else { throw DirectoryIndexError.unavailable }
+        directoryCount -= Int(sqlite3_column_int64(counted, 0)) // The root itself is not counted.
+        let directoryItems = candidates.compactMap { item -> FileSystemItem? in
             guard let total = totals[item.url.path] else { return nil }
             var item = item; item.logicalSize = total.logicalSize; item.allocatedSize = total.allocatedSize; item.sizeIsKnown = true
             return item
         }
-        let progress = ScanProgress(filesScanned: categories.reduce(0) { $0 + $1.fileCount }, directoriesScanned: allDirs.filter { $0.url.path != root.path }.count, allocatedBytesDiscovered: report.identifiedAllocatedBytes, logicalBytesDiscovered: report.identifiedLogicalBytes, currentPath: root.path, permissionErrors: report.permissionErrors, skippedItems: old.progress.skippedItems, startedAt: old.progress.startedAt)
+        let progress = ScanProgress(filesScanned: categories.reduce(0) { $0 + $1.fileCount }, directoriesScanned: directoryCount, allocatedBytesDiscovered: report.identifiedAllocatedBytes, logicalBytesDiscovered: report.identifiedLogicalBytes, currentPath: root.path, permissionErrors: report.permissionErrors, skippedItems: old.progress.skippedItems, startedAt: old.progress.startedAt)
         return ScanSnapshot(root: root, progress: progress, topFiles: try treeItems(generation: generation, predicate: "is_directory = 0", suffix: "ORDER BY allocated_size DESC, path LIMIT 2000"), topDirectories: tops, directoryContents: [:], issues: Array(issues.prefix(500)), cleanupReport: cleanup.makeReport(directories: directoryItems, permissionErrors: report.permissionErrors, isComplete: true), completedAt: old.completedAt, scanID: old.scanID, volumeID: volumeID, indexVersion: Self.schemaVersion, categoryReport: report)
     }
 }

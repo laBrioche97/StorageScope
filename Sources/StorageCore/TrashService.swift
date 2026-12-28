@@ -42,6 +42,8 @@ public enum TrashAuthorization: Hashable, Codable, Sendable {
     case userSelection
     case manualApplicationData
     case verifiedApplicationAssociation(bundleIdentifier: String)
+    /// One explained finding, accepted by the person in the guided cleanup.
+    case guidedCleanup(GuidedFindingKind)
 }
 
 public struct TrashPreflightResult: Identifiable, Sendable {
@@ -458,9 +460,13 @@ public actor TrashService {
     }
 
     private func validateTrashable(_ item: FileSystemItem, authorization: TrashAuthorization) throws {
-        let path = item.url.standardizedFileURL.path
+        var isGuided = false
+        if case .guidedCleanup = authorization { isGuided = true }
+        // Foundation shortens /private/tmp to the /tmp link: keep the real location.
+        let location = isGuided ? item.url.standardized : item.url.standardizedFileURL
+        let path = location.path
         guard !DeletionSafetyPolicy.isCloudPath(path), !DeletionSafetyPolicy.isManagedGamePath(path) else { throw TrashError.protectedItem(path) }
-        var ancestor = item.url.standardizedFileURL
+        var ancestor = location
         while ancestor.path != "/" {
             let values = try ancestor.resourceValues(forKeys: [.isSymbolicLinkKey, .isUbiquitousItemKey])
             if values.isSymbolicLink == true || values.isUbiquitousItem == true { throw TrashError.protectedItem(path) }
@@ -480,8 +486,13 @@ public actor TrashService {
             guard DeletionSafetyPolicy.allowsVerifiedApplicationAssociation(
                 item.url, bundleIdentifier: bundleIdentifier, isDirectory: item.isDirectory
             ) else { throw TrashError.protectedItem(path) }
+        case .guidedCleanup(let kind):
+            guard !item.isSymbolicLink, DeletionSafetyPolicy.allowsGuidedRemoval(item.url, kind: kind, isDirectory: item.isDirectory) else {
+                throw TrashError.protectedItem(path)
+            }
         }
-        guard !isProtectedSystemPath(path) else { throw TrashError.protectedItem(path) }
+        // The guided policy names its few exact exceptions itself.
+        guard isGuided || !isProtectedSystemPath(path) else { throw TrashError.protectedItem(path) }
         guard FileManager.default.fileExists(atPath: path) || isSymbolicLink(at: item.url) else { throw TrashError.missingItem(path) }
         guard try ownerUID(at: item.url) != 0 else {
             throw TrashError.operationFailed(path: path, message: "Cet élément appartient à un administrateur. Examinez-le dans le Finder, qui peut demander l’authentification du système.")
