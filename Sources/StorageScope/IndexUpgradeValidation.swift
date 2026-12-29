@@ -47,10 +47,11 @@ import StorageCore
         // discovery: the disposable subdirectory is not a real mounted disk.
         // Actual AppModel restoration/navigation is covered by the installed
         // WindowGroup performance/interaction check after discovery has settled.
+        let started = ContinuousClock.now
         let state = try await withThrowingTaskGroup(of: TreeIndexState.self) { group in
             group.addTask {
                 for await event in PersistentScanSynchronizer.synchronize(root: fixture.root, volumeID: fixture.volumeID, observeChanges: { batch in
-                    print("REPLAY batch source=\(batch.source): \(batch.changes.prefix(8).map { "\($0.id):\($0.flags):\($0.path)" })")
+                    print("REPLAY batch source=\(batch.source) changes=\(batch.changes.count) at \(started.duration(to: .now))")
                 }) {
                     switch event {
                     case .updated(let state, let settled):
@@ -58,7 +59,7 @@ import StorageCore
                         if settled && state.snapshot.progress.filesScanned == 2306 { return state }
                     case .status(.requiresScan, let message):
                         throw NSError(domain: "StorageScope.IndexUpgrade", code: 1, userInfo: [NSLocalizedDescriptionKey: message])
-                    case .status(_, let message): print("REPLAY status: \(message)")
+                    case .status(_, let message): print("REPLAY status at \(started.duration(to: .now)): \(message)")
                     }
                 }
                 throw CocoaError(.fileReadUnknown)
@@ -77,6 +78,6 @@ import StorageCore
             "originalScanIDPreserved": true, "originalScanDatePreserved": true,
             "incrementalChangesApplied": true, "noAutomaticFullRescan": true, "filesBeyondOverviewLimit": 2305]
         try JSONSerialization.data(withJSONObject: report, options: [.prettyPrinted, .sortedKeys]).write(to: manifest.deletingLastPathComponent().appendingPathComponent("index-upgrade-result.json"))
-        print("PASS installed upgrade preserves complete index and updates only journal changes")
+        print("PASS installed upgrade preserves complete index and updates only journal changes in \(started.duration(to: .now))")
     }
 }

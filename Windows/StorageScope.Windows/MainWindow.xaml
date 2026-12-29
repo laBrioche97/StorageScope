@@ -106,7 +106,7 @@
     <DataTemplate x:Key="FileName">
       <DockPanel Margin="10,0" ToolTip="{Binding Path}">
         <TextBlock DockPanel.Dock="Left" Text="{Binding IconGlyph}" Style="{StaticResource Glyph}" Foreground="{Binding IconBrush}" Margin="0,0,9,0"/>
-        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <TextBlock Text="{Binding Name}" Style="{x:Null}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
       </DockPanel>
     </DataTemplate>
   </Window.Resources>
@@ -424,7 +424,7 @@
                       </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
-                  <DataGridTextColumn Header="Désinstallation" Binding="{Binding RemovalMethod}" ElementStyle="{DynamicResource CellText}" Width="148" MinWidth="130"/>
+                  <DataGridTextColumn Header="Désinstallation" Binding="{Binding RemovalMethod}" ElementStyle="{StaticResource CellText}" Width="148" MinWidth="130"/>
                 </DataGrid.Columns>
               </DataGrid>
               <StackPanel x:Name="EmptyInventory" VerticalAlignment="Center" Margin="10,30,10,0" Visibility="Collapsed">
@@ -465,7 +465,7 @@
                       Margin="4,5,4,7" SelectionChanged="OverviewSelection_Changed" AutomationProperties.Name="Fichiers les plus volumineux">
               <DataGrid.Columns>
                 <DataGridTemplateColumn Header="Nom" CellTemplate="{StaticResource FileName}" Width="2*" MinWidth="160"/>
-                <DataGridTextColumn Header="Sur disque" ElementStyle="{DynamicResource CellText}" Binding="{Binding DisplaySize}" Width="116" MinWidth="110"/>
+                <DataGridTextColumn Header="Sur disque" ElementStyle="{StaticResource CellText}" Binding="{Binding DisplaySize}" Width="116" MinWidth="110"/>
                 <DataGridTemplateColumn Header="Catégorie" Width="177" MinWidth="154">
                   <DataGridTemplateColumn.CellTemplate><DataTemplate>
                     <DockPanel Margin="10,0" ToolTip="{Binding CategoryName}">
@@ -474,8 +474,8 @@
                     </DockPanel>
                   </DataTemplate></DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
-                <DataGridTextColumn Header="Emplacement" ElementStyle="{DynamicResource CellText}" Binding="{Binding ParentFolder}" Width="2*" MinWidth="130"/>
-                <DataGridTextColumn Header="Modification" ElementStyle="{DynamicResource CellText}" Binding="{Binding ModifiedDate}" Width="110" MinWidth="100"/>
+                <DataGridTextColumn Header="Emplacement" ElementStyle="{StaticResource CellText}" Binding="{Binding ParentFolder}" Width="2*" MinWidth="130"/>
+                <DataGridTextColumn Header="Modification" ElementStyle="{StaticResource CellText}" Binding="{Binding ModifiedDate}" Width="110" MinWidth="100"/>
               </DataGrid.Columns>
             </DataGrid>
            </DockPanel>
@@ -511,13 +511,13 @@
           <Grid Grid.Row="1" x:Name="ExplorerSplit">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/></Grid.RowDefinitions>
-<DataGrid Grid.Column="0" x:Name="ExplorerGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" MouseDoubleClick="ExplorerGrid_MouseDoubleClick" Margin="0" SelectionChanged="ExplorerSelection_Changed" LoadingRow="ExplorerRow_Loading">
+            <DataGrid Grid.Column="0" x:Name="ExplorerGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" MouseDoubleClick="ExplorerGrid_MouseDoubleClick" Margin="0" SelectionChanged="ExplorerSelection_Changed" LoadingRow="ExplorerRow_Loading">
             <DataGrid.Columns>
               <DataGridTemplateColumn Header="Nom" CellTemplate="{StaticResource FileName}" Width="2*" MinWidth="115"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Sur disque" Binding="{Binding DisplaySize}" Width="115" MinWidth="104"/>
+              <DataGridTextColumn ElementStyle="{StaticResource CellText}" Header="Sur disque" Binding="{Binding DisplaySize}" Width="115" MinWidth="104"/>
               <DataGridTemplateColumn Header="Type" Width="180"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding IconGlyph}" Foreground="{Binding IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="4,0,8,0"/><TextBlock Text="{Binding Type}"/></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Modifié" Binding="{Binding Modified}" Width="170" MinWidth="130"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Chemin" Binding="{Binding Path}" Width="3*"/>
+              <DataGridTextColumn ElementStyle="{StaticResource CellText}" Header="Modifié" Binding="{Binding Modified}" Width="170" MinWidth="130"/>
+              <DataGridTextColumn ElementStyle="{StaticResource CellText}" Header="Chemin" Binding="{Binding Path}" Width="3*"/>
             </DataGrid.Columns>
           </DataGrid>
             <Grid x:Name="BubblePanel" Grid.Column="1" Margin="12,8,0,8"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
@@ -603,8 +603,8 @@
                 </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></DataGrid.GroupStyle>
                 <DataGrid.Columns>
                   <DataGridTemplateColumn Header="Nom" CellTemplate="{StaticResource FileName}" Width="260" MinWidth="180"/>
-                  <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Sur disque" Binding="{Binding DisplaySize}" Width="118" MinWidth="118"/>
-                  <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Emplacement" Binding="{Binding Path}" Width="*" MinWidth="180"/>
+                  <DataGridTextColumn ElementStyle="{StaticResource CellText}" Header="Sur disque" Binding="{Binding DisplaySize}" Width="118" MinWidth="118"/>
+                  <DataGridTextColumn ElementStyle="{StaticResource CellText}" Header="Emplacement" Binding="{Binding Path}" Width="*" MinWidth="180"/>
                 </DataGrid.Columns>
               </DataGrid>
             </Border>
@@ -717,10 +717,10 @@
           <DataGrid x:Name="CleanupGrid" Height="250" SelectionChanged="CleanupGrid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended">
             <DataGrid.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><StackPanel Orientation="Horizontal" Margin="8,14,8,8"><TextBlock Text="{Binding Items[0].IconGlyph}" Foreground="{Binding Items[0].IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0"/><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/></StackPanel></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></DataGrid.GroupStyle>
             <DataGrid.Columns>
-              <DataGridTemplateColumn Width="42"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}, Mode=TwoWay}" AutomationProperties.Name="Sélectionner cet élément"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Élément" Binding="{Binding Name}" Width="2*" MinWidth="180"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Taille" Binding="{Binding DisplaySize}" Width="120" MinWidth="100"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Raison" Binding="{Binding Reason}" Width="2*"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Chemin" Binding="{Binding Path}" Width="3*"/>
+              <DataGridTemplateColumn Width="42"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}, Mode=TwoWay}" AutomationProperties.Name="Sélectionner cet élément"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn ElementStyle="{StaticResource CellText}" Header="Élément" Binding="{Binding Name}" Width="2*" MinWidth="180"/>
+              <DataGridTextColumn ElementStyle="{StaticResource CellText}" Header="Taille" Binding="{Binding DisplaySize}" Width="120" MinWidth="100"/>
+              <DataGridTextColumn ElementStyle="{StaticResource CellText}" Header="Raison" Binding="{Binding Reason}" Width="2*"/>
+              <DataGridTextColumn ElementStyle="{StaticResource CellText}" Header="Chemin" Binding="{Binding Path}" Width="3*"/>
             </DataGrid.Columns>
           </DataGrid>
           </Border>

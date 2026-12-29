@@ -79,9 +79,16 @@ internal static class ExplorerCacheTests
                 Require(canvas.Children.Contains(bubble), "unchanged bubble rebuilt");
             });
             test("warm 1000-item cache is immediate and native layout is benchmarked", () => {
+                var loadedRows = 0;
+                void CountRow(object? sender, DataGridRowEventArgs e) => loadedRows++;
+                grid.LoadingRow += CountRow;
                 var values = new List<double>(); var publication = new List<double>();
                 var stages = new Dictionary<string,double>(); window.NavigationTiming = (stage, elapsed) => stages[stage] = Math.Max(stages.GetValueOrDefault(stage), elapsed);
                 for (var i=0; i<25; i++) { var leave = Browse(b); Pump(() => leave.IsCompleted); hold[a] = new(); var watch = Stopwatch.StartNew(); var warm = Browse(a); publication.Add(watch.Elapsed.TotalMilliseconds); window.UpdateLayout(); watch.Stop(); values.Add(watch.Elapsed.TotalMilliseconds); hold[a].SetResult(items); Pump(() => warm.IsCompleted); hold.Remove(a); }
+                grid.LoadingRow -= CountRow;
+                var rowsPerNavigation = (double)loadedRows / values.Count;
+                Require(rowsPerNavigation is > 0 and < 100, "explorer rows are no longer virtualized");
+                Console.WriteLine($"Cached 1000 items: {rowsPerNavigation:N1} rows loaded per round trip, median {values.Order().ElementAt(values.Count / 2):N2} ms");
                 values.Sort(); var p95 = values[(int)Math.Ceiling(values.Count*.95)-1]; Console.WriteLine($"Cached 1000 items: p95 {p95:N2} ms, max {values[^1]:N2} ms");
                 publication.Sort(); var publicationP95=publication[(int)Math.Ceiling(publication.Count*.95)-1]; var tier=RenderCapability.Tier>>16;
                 var reference = Environment.GetCommandLineArgs().Contains("--reference-performance");

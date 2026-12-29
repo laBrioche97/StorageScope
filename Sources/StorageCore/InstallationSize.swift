@@ -28,10 +28,17 @@ public struct InstallationSize: Hashable, Sendable {
 public enum InstallationSizeService {
     private static let limiter = RecursiveReadBudget.shared
     public static func measure(_ url: URL) -> InstallationSize {
+        let step = measurement(of: url)
+        while true { if let result = step() { return result } }
+    }
+
+    /// The enumerator, link identities and running total stay with one reader.
+    /// A nil result means this slice is complete and the same reader can resume.
+    private static func measurement(of url: URL) -> () -> InstallationSize? {
         let root = url.standardizedFileURL
         guard !DeletionSafetyPolicy.isCloudPath(root.path), !hasLinkedAncestor(root),
               let start = identity(root), start.type == S_IFDIR else {
-            return InstallationSize(state: .unavailable)
+            return { InstallationSize(state: .unavailable) }
         }
         let keys: Set<URLResourceKey> = [.isDirectoryKey, .isSymbolicLinkKey, .isUbiquitousItemKey,
             .fileAllocatedSizeKey, .totalFileAllocatedSizeKey]
@@ -40,28 +47,52 @@ public enum InstallationSizeService {
         let manager = FileManager()
         guard let enumerator = manager.enumerator(at: root, includingPropertiesForKeys: Array(keys),
             options: [], errorHandler: { _, _ in partial = true; return true }) else {
+            return { InstallationSize(state: .unavailable) }
+        }
+        return {
+            for _ in 0..<256 {
+                guard let next = enumerator.nextObject() else {
+                    guard identity(root) == start, !hasLinkedAncestor(root) else { return InstallationSize(state: .unavailable) }
+                    return InstallationSize(bytes: total, state: partial ? .partial : .measured)
+                }
+                guard let child = next as? URL else { partial = true; continue }
+                if Task.isCancelled { return InstallationSize(bytes: total, state: .partial) }
+                do {
+                    let values = try child.resourceValues(forKeys: keys)
+                    guard let entry = identity(child), entry.device == start.device else {
+                        if values.isDirectory == true { enumerator.skipDescendants() }; partial = true; continue
+                    }
+                    if values.isSymbolicLink == true { partial = true; continue }
+                    if values.isUbiquitousItem == true || DeletionSafetyPolicy.isCloudPath(child.path) {
+                        if values.isDirectory == true { enumerator.skipDescendants() }; partial = true; continue
+                    }
+                    if values.isDirectory != true, seen.insert("\(entry.device):\(entry.inode)").inserted {
+                        if let size = values.totalFileAllocatedSize ?? values.fileAllocatedSize {
+                            total = total > Int64.max - Int64(size) ? Int64.max : total + Int64(size)
+                        } else { partial = true }
+                    }
+                } catch { partial = true }
+            }
+            return nil
+        }
+    }
+
+    /// Give pending scans and index updates a turn even when two very large
+    /// applications are still being measured. No incomplete size is published.
+    private static func sharedMeasurement(of url: URL) async -> InstallationSize {
+        await limiter.acquire()
+        guard !Task.isCancelled else {
+            await limiter.release()
             return InstallationSize(state: .unavailable)
         }
-        for case let child as URL in enumerator {
-            if Task.isCancelled { return InstallationSize(bytes: total, state: .partial) }
-            do {
-                let values = try child.resourceValues(forKeys: keys)
-                guard let entry = identity(child), entry.device == start.device else {
-                    if values.isDirectory == true { enumerator.skipDescendants() }; partial = true; continue
-                }
-                if values.isSymbolicLink == true { partial = true; continue }
-                if values.isUbiquitousItem == true || DeletionSafetyPolicy.isCloudPath(child.path) {
-                    if values.isDirectory == true { enumerator.skipDescendants() }; partial = true; continue
-                }
-                if values.isDirectory != true, seen.insert("\(entry.device):\(entry.inode)").inserted {
-                    if let size = values.totalFileAllocatedSize ?? values.fileAllocatedSize {
-                        total = total > Int64.max - Int64(size) ? Int64.max : total + Int64(size)
-                    } else { partial = true }
-                }
-            } catch { partial = true }
+        let step = measurement(of: url)
+        while true {
+            let result = step()
+            await limiter.release()
+            if let result { return result }
+            if Task.isCancelled { return InstallationSize(state: .unavailable) }
+            await limiter.acquire()
         }
-        guard identity(root) == start, !hasLinkedAncestor(root) else { return InstallationSize(state: .unavailable) }
-        return InstallationSize(bytes: total, state: partial ? .partial : .measured)
     }
 
     public static func measureAll(_ urls: [URL], onBatch: @escaping @Sendable ([String: InstallationSize]) async -> Void) async {
@@ -74,10 +105,7 @@ public enum InstallationSizeService {
                 guard next < unique.count, !Task.isCancelled else { return }
                 let url = unique[next]; next += 1
                 group.addTask {
-                    await limiter.acquire()
-                    let size = Task.isCancelled ? InstallationSize(state: .unavailable) : measure(url)
-                    await limiter.release()
-                    return (url.path, size)
+                    (url.path, await sharedMeasurement(of: url))
                 }
             }
             submit(); submit()

@@ -23,13 +23,20 @@ func testInstallationSizes() async throws {
     try manager.createSymbolicLink(at: app.appendingPathComponent("link"), withDestinationURL: outside)
     let partial = InstallationSizeService.measure(app)
     try expect(partial.state == .partial && partial.bytes == measured.bytes, "Ne pas suivre de lien ; afficher une mesure partielle")
+    // Cross multiple scheduling slices with links to the same inode.
+    for index in 0..<540 {
+        try manager.linkItem(at: payload, to: app.appendingPathComponent("alias-\(index)"))
+    }
+    try expect(InstallationSizeService.measure(app) == partial, "Une mesure fractionnée doit garder les liens déjà rencontrés")
     try expect(InstallationSizeService.measure(root.appendingPathComponent("missing")).bytes == nil, "Une installation absente ne vaut pas zéro")
     let empty = root.appendingPathComponent("empty"); try manager.createDirectory(at: empty, withIntermediateDirectories: true)
     try expect(InstallationSizeService.measure(empty) == InstallationSize(bytes: 0, state: .measured), "Un dossier réellement vide est mesuré à zéro")
     let collector = SizeBatches()
     await InstallationSizeService.measureAll([app, app, empty]) { await collector.append($0) }
     let results = await collector.results
-    try expect(results.count == 2, "Mutualiser les chemins communs aux jeux et applications")
+    try expect(results.count == 2 && results[app.standardizedFileURL.path] == partial &&
+        results[empty.standardizedFileURL.path] == InstallationSize(bytes: 0, state: .measured),
+        "Mutualiser les chemins et ne publier que les résultats finaux pour les deux applications")
     let task = Task { await InstallationSizeService.measureAll([app]) { await collector.append($0) } }
     task.cancel(); await task.value
 }

@@ -610,6 +610,7 @@ struct StorageCoreTests {
             ("Identité et regroupement du journal", { try testJournalPlanningAndIdentity() }),
             ("Autorisations applicatives et identité", { try await testApplicationAuthorizationBoundaries() }),
             ("Budget commun de lectures récursives", { try await testSharedRecursiveReadBudget() }),
+            ("Mesure des applications par lots et liens physiques", { try await testInstallationSizes() }),
             ("Liens exclus et couverture des dossiers voisins", { try await testLinkedEntriesPreserveSiblingCoverage() }),
             ("Bulles proportionnelles et autorisation de corbeille", { try await testFolderBubbles() }),
             ("Agrégation", { try testAggregation() }),
