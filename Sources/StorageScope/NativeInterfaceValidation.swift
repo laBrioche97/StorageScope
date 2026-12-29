@@ -76,6 +76,8 @@ enum NativeInterfaceValidation {
         model.explorerDisplayMode = .list
         model.loadExplorerDirectory(URL(fileURLWithPath: "/Volumes/Test/Child"))
         precondition(!model.explorerShowsGraph && model.explorerDisplayMode == .list)
+        // The folder requests above exercise navigation. Only the fixture below should feed the screenshots.
+        model.cancelExplorerLoading()
         model.explorerDisplayMode = .bubbles
         let weights: [Int64] = [40, 25, 15, 10, 5]
         model.explorerItems = weights.enumerated().map { index, bytes in
@@ -103,7 +105,7 @@ enum NativeInterfaceValidation {
                 window.contentView = hosting
                 hosting.frame = NSRect(x: 0, y: 0, width: width * scale, height: height * scale)
                 hosting.layoutSubtreeIfNeeded()
-                try await Task.sleep(for: .milliseconds(100))
+                try await waitForRows(model.explorerItems.count, in: hosting)
                 guard let bitmap = hosting.bitmapImageRepForCachingDisplay(in: hosting.bounds) else { throw CocoaError(.fileWriteUnknown) }
                 hosting.cacheDisplay(in: hosting.bounds, to: bitmap)
                 guard let data = bitmap.representation(using: .png, properties: [:]), !data.isEmpty else { throw CocoaError(.fileWriteUnknown) }
@@ -134,6 +136,29 @@ enum NativeInterfaceValidation {
         print("PASS native macOS bubble rendering at 100/200%, light/dark, cached icons, storage roots, guided cleanup and both offline Epic guide presentations")
     }
 
+    /// AppKit defers row creation until the column widths and the scroll view have settled.
+    private static func waitForRows(_ count: Int, in view: NSView) async throws {
+        @MainActor func table(in parent: NSView) -> NSTableView? {
+            if let table = parent as? NSTableView { return table }
+            for child in parent.subviews {
+                if let result = table(in: child) { return result }
+            }
+            return nil
+        }
+        for _ in 0..<40 {
+            try await Task.sleep(for: .milliseconds(50))
+            view.layoutSubtreeIfNeeded()
+            if let list = table(in: view), list.numberOfRows == count, list.numberOfColumns >= 2,
+               list.rowView(atRow: 0, makeIfNecessary: true) != nil {
+                try await Task.sleep(for: .milliseconds(100))
+                view.layoutSubtreeIfNeeded()
+                return
+            }
+        }
+        throw NSError(domain: "StorageScope.InterfaceValidation", code: 1,
+                      userInfo: [NSLocalizedDescriptionKey: "The Explorer table did not display its \(count) fixture rows."])
+    }
+
     /// Comparable, deterministic desktop views with no dependency on the runner's storage.
     private static func renderWorkspace(to destination: URL) async throws {
         let model = AppModel()
@@ -157,7 +182,7 @@ enum NativeInterfaceValidation {
                                    topContributors: [file])
         }
         let report = CategoryReport(summaries: summaries, isComplete: true)
-        model.snapshot = ScanSnapshot(root: volume.url, progress: ScanProgress(filesScanned: 1_350, allocatedBytesDiscovered: report.identifiedAllocatedBytes),
+        model.snapshot = ScanSnapshot(root: volume.url, progress: ScanProgress(filesScanned: 1_350, directoriesScanned: 48, allocatedBytesDiscovered: report.identifiedAllocatedBytes),
             topFiles: summaries.flatMap(\.topContributors), topDirectories: [], directoryContents: [:], issues: [],
             completedAt: Date(), volumeID: volume.id, categoryReport: report)
         let names = ["Création", "Musique", "Plans", "Notes", "Photos", "Calendrier", "Aperçu", "StorageScope"]
@@ -187,6 +212,13 @@ enum NativeInterfaceValidation {
                     .environment(\.colorScheme, dark ? .dark : .light)
                 let name = "macos-\(file)-\(Int(width))-\(dark ? "dark" : "light").png"
                 try await render(view, width: width, height: height, dark: dark, to: destination.appendingPathComponent(name))
+                if section == .overview && !dark, let first = model.visibleItems.first {
+                    model.selectedIDs = [first.id]
+                    precondition(model.selectedItems.count == 1)
+                    let selectedName = "macos-file-\(Int(width))-light.png"
+                    try await render(view, width: width, height: height, dark: false, to: destination.appendingPathComponent(selectedName))
+                    model.selectedIDs = []
+                }
             }
         }
     }

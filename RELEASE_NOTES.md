@@ -1,9 +1,9 @@
-# StorageScope 3.8.1
+# StorageScope 3.9.0
 
-- Sous Windows, « Nettoyage conseillé » montre ce qui remplit votre PC. Ouvrez une catégorie pour repérer les plus gros dossiers, puis consultez « Détails » pour savoir ce que vous pouvez récupérer et comment restaurer un élément.
-- Rien n’est coché d’avance. Avant la mise à la Corbeille, StorageScope revérifie les éléments choisis et signale les fichiers modifiés, utilisés ou protégés. Le bilan affiche l’espace libre avant et après.
-- Les copies Git, les disques Docker et les émulateurs Android restent en lecture seule. Des conseils expliquent comment les examiner dans leurs outils respectifs.
-- L’explorateur Windows retrouve les tailles enregistrées par disque pendant la nouvelle analyse, actualise les dossiers modifiés en arrière-plan et distingue les noms accentués. Les éléments en ligne uniquement restent visibles sans téléchargement.
-- Sur Mac, cette version conserve les fonctions de la 3.8.0.
+- Sur Mac et Windows, retrouvez les mêmes cinq rubriques, la recherche et les commandes d’analyse aux mêmes endroits, en mode clair et sombre.
+- Sélectionnez une application pour voir sa taille, son emplacement et ses options de désinstallation. Dans une petite fenêtre, ouvrez « Détails ».
+- La vue d’ensemble et les cartes de catégories montrent comment les fichiers se répartissent sur le disque. Cliquez sur une catégorie pour examiner ses fichiers les plus volumineux.
+- Accédez à la recherche avec ⌘ F sur Mac ou Ctrl + F sur Windows. Les filtres de taille commencent à 10 Mo.
+- Le nettoyage rappelle ce qui est sélectionné avant confirmation. Rien n’est coché d’avance.
 
-Apple Silicon, macOS 14 minimum. Le paquet Mac reste une version de test sans Developer ID ni notarisation ; Windows reste sans Authenticode. Les mises à jour sont authentifiées et vérifiées. Aucun paquet Intel n’est publié.
+Mac Apple Silicon sous macOS 14 ou ultérieur. Windows x64 et ARM64. Les mises à jour sont authentifiées. Ces installateurs de test restent sans Developer ID ni notarisation Apple sur Mac et sans Authenticode sur Windows.

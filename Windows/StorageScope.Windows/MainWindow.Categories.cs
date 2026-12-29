@@ -57,7 +57,7 @@ public partial class MainWindow
         CategoryMode.Content = _categoryList ? "Toutes les catégories" : "Tous les fichiers";
         CategoryDetails.Visibility = _categoryList ? Visibility.Visible : Visibility.Collapsed;
         CategoryGallery.Visibility = _categoryList ? Visibility.Collapsed : Visibility.Visible;
-        if (overview && scanNeeded || category && scanNeeded) SearchPanel.Visibility = Visibility.Collapsed;
+        if (overview || category) SearchPanel.Visibility = scanNeeded ? Visibility.Collapsed : Visibility.Visible;
         if (overview)
         {
             OverviewEmpty.Visibility = LargestFilesGrid.Items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -72,7 +72,8 @@ public partial class MainWindow
         var query = ListSearch.Text.Trim();
         var cards = query.Length == 0 ? _categoryCards : _categoryCards.Where(card =>
             card.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)
-            || card.Samples.Any(file => file.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase))).ToArray();
+            || _result?.CategoryFiles.GetValueOrDefault(card.Result.Category)?
+                .Any(file => file.Name.Contains(query, StringComparison.CurrentCultureIgnoreCase)) == true).ToArray();
         CategoryCards.ItemsSource = cards;
         UnattributedCard.Visibility = cards.Length > 0 && query.Length == 0 && UnattributedSpace.Text.Length > 0
             ? Visibility.Visible : Visibility.Collapsed;

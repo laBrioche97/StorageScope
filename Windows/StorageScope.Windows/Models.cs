@@ -37,7 +37,11 @@ public sealed record ScanEntry(
     [System.Text.Json.Serialization.JsonIgnore]
     public string IconGlyph => IsOnlineOnly ? "\uE753" : IsDirectory ? "\uE8B7" : CategoryVisuals.Glyph(Category);
     [System.Text.Json.Serialization.JsonIgnore]
-    public Brush IconBrush => CategoryVisuals.Ink(Category);
+    public Brush IconBrush => CategoryVisuals.Ink(IsDirectory ? StorageCategory.Documents : Category);
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ParentFolder => System.IO.Path.GetDirectoryName(Path) ?? Path;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string ModifiedDate => Modified?.ToString("d") ?? "—";
     public string Type => IsDirectory ? "Dossier" : CategoryLabels.Name(Category);
     public string CategoryName => CategoryLabels.Name(Category);
 }
@@ -57,6 +61,12 @@ public sealed record CategoryResult(StorageCategory Category, long Bytes, long F
 public sealed record CategoryTile(CategoryResult Result, double Percent)
 {
     public string Name => Result.Name;
+    public string Title => Result.Category switch
+    {
+        StorageCategory.ArchivesInstallers => "Archives",
+        StorageCategory.Other => "Autres",
+        _ => Name
+    };
     public string DisplaySize => Result.DisplaySize;
     public string Details => Result.FileCount == 1 ? "1 fichier" : $"{Result.FileCount:N0} fichiers";
     public string Share => Percent is > 0 and < 1 ? $"{Percent:N1} %" : $"{Percent:N0} %";
@@ -146,7 +156,8 @@ public static class SizeFormatter
             display /= 1024;
             index++;
         }
-        return index == 0 ? $"{display:N0} {units[index]}" : $"{display:N1} {units[index]}";
+        if (value == 1) return "1 octet";
+        return index >= 3 ? $"{display:#,0.##} {units[index]}" : $"{display:#,0.#} {units[index]}";
     }
 }
 

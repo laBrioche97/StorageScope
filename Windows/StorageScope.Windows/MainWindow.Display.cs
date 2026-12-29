@@ -76,7 +76,8 @@ public partial class MainWindow
     private void PopulateCategorySummary(ScanResult? result)
     {
         _syncCategory = true;
-        CategorySummary.ItemsSource = new[] { new CategoryChoice("Toutes les catégories — fichiers classés par taille", null) }.Concat(result?.Categories.Select(category => new CategoryChoice($"{category.Name} — {category.DisplaySize} · {category.Details}", category.Category)) ?? []);
+        CategorySummary.ItemsSource = new[] { new CategoryChoice("Toutes les catégories", null) }
+            .Concat(result?.Categories.Select(category => new CategoryChoice($"{category.Name} · {category.DisplaySize}", category.Category)) ?? []);
         CategorySummary.SelectedItem = CategorySummary.Items.OfType<CategoryChoice>().FirstOrDefault(item => item.Category == (CategoryFilter.SelectedItem as CategoryChoice)?.Category) ?? CategorySummary.Items[0];
         _syncCategory = false;
     }

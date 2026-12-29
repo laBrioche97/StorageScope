@@ -21,6 +21,8 @@ internal static class DesktopLayoutTests
             ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.Manual, Left = -20_000, Top = -20_000
         };
         var root = (Grid)window.Content;
+        root.HorizontalAlignment = HorizontalAlignment.Left;
+        root.VerticalAlignment = VerticalAlignment.Top;
         T Find<T>(string name) where T : class => (T)window.FindName(name);
         void Set(string name, object value) => typeof(MainWindow).GetField(name, Private)!.SetValue(window, value);
         void Invoke(string method, params object[] values) => typeof(MainWindow).GetMethod(method, Private)!.Invoke(window, values);
@@ -35,9 +37,14 @@ internal static class DesktopLayoutTests
         {
             app.ApplyPalette(dark, false);
             root.Background = (Brush)app.Resources["PageBrush"];
+            // The desktop of a headless Windows agent can be smaller than the test viewport.
+            window.MinWidth = width; window.MinHeight = height;
             window.Width = width; window.Height = height;
+            root.Width = width; root.Height = height;
             Find<TabControl>("MainTabs").SelectedItem = Find<TabItem>(section + "Tab");
             Layout();
+            Require(root.ActualWidth == width && root.ActualHeight == height, $"viewport {root.ActualWidth}×{root.ActualHeight}, expected {width}×{height}");
+            Require(root.TranslatePoint(new Point(), window) == new Point(), "viewport must start at the origin");
         }
         void Capture(string name)
         {
@@ -61,6 +68,7 @@ internal static class DesktopLayoutTests
             View("Overview", 740, 560, false);
             Capture("overview-empty");
             View("Cleanup", 740, 560, true);
+            Require(Find<StackPanel>("CleanupWelcome").IsVisible && Find<Button>("WelcomeCalculateButton").IsEnabled, "cleanup welcome action");
             Capture("cleanup-empty");
             var result = Result();
             var inventory = Applications();
@@ -73,7 +81,7 @@ internal static class DesktopLayoutTests
             {
                 View("Applications", 1120, 800, false);
                 Require(apps.Items.Count == 8 && apps.SelectedIndex == 0, "inventory selection");
-                Require(Find<Border>("InventoryInspector").IsVisible, "full inspector");
+                Require(Find<Border>("InventoryInspector").IsVisible, $"full inspector, window {window.ActualWidth}, viewport {root.ActualWidth}, selected {apps.SelectedIndex}");
                 Require(Find<ProgressBar>("DiskUsage").Value == 348d / 512, "disk gauge");
                 Require(Find<Border>("NavigationPanel").IsVisible, "pinned navigation");
                 search.Text = "Photos"; Layout();
@@ -90,12 +98,39 @@ internal static class DesktopLayoutTests
                 Find<ListBox>("SectionNavigation").SelectedIndex = 1; Layout();
                 Require(!Find<Border>("NavigationPanel").IsVisible && Find<TabItem>("OverviewTab").IsSelected, "overlay dismissal");
             });
+            test("file details adapt without obscuring the list or enabling cloud cleanup", () =>
+            {
+                var files = Find<DataGrid>("LargestFilesGrid");
+                var inspector = Find<Border>("FileInspector");
+                var details = Find<Button>("FileDetailsButton");
+                var review = Find<Button>("ReviewFilesButton");
+                View("Overview", 1120, 800, false);
+                files.SelectedIndex = 0; Layout();
+                Require(inspector.IsVisible && !details.IsVisible && review.IsEnabled, "inline file details");
+                Require(files.ActualWidth >= 500, "readable names with file details");
+                Capture("file-1120-light");
+                View("Overview", 740, 560, false);
+                Require(!inspector.IsVisible && details.IsVisible && files.ActualHeight > 70, "compact file details");
+                Capture("file-740-light");
+                files.SelectedItems.Add(files.Items[1]); Layout();
+                Require(!details.IsVisible && review.IsEnabled && Find<TextBlock>("FileSelectionSummary").Text.Contains("2 éléments"), "selection summary");
+                files.SelectedItems.Clear();
+                var source = (ResultCollection<ScanEntry>)files.ItemsSource;
+                var cloud = result.LargestFiles[0] with { IsOnlineOnly = true };
+                source.Add(cloud); files.SelectedItem = cloud; Layout();
+                Require(ReferenceEquals(files.SelectedItem, cloud) && !review.IsEnabled, "online-only review disabled");
+                files.SelectedItems.Clear(); source.Remove(cloud); Layout();
+                Require(!Find<DockPanel>("FileSelectionBar").IsVisible, "empty selection");
+            });
             test("category cards filter and open the correct list without losing other sections", () =>
             {
                 View("Overview", 1120, 800, false);
                 Require(Find<ItemsControl>("OverviewCategories").Items.Count == 4, "overview contributors");
                 Click("ViewCategories"); Layout();
                 Require(gallery.IsVisible && gallery.Items.Count == 9, "category gallery");
+                search.Text = "Annexe"; Layout();
+                Require(gallery.Items.Count == 1 && ((CategoryTile)gallery.Items[0]).Result.Category == StorageCategory.Documents,
+                    "search includes files beyond the three samples on the card");
                 search.Text = "Panorama"; Layout();
                 Require(gallery.Items.Count == 1, "contributor query");
                 var tile = (CategoryTile)gallery.Items[0];
@@ -151,8 +186,11 @@ internal static class DesktopLayoutTests
             Root = @"C:\", FilesScanned = 1350, DirectoriesScanned = 48, AccessErrors = 0, IdentifiedBytes = samples.Sum(item => item.Amount * Unit),
             DirectorySizes = new Dictionary<string, long>(), LargestFiles = files, CleanupCandidates = [],
             Categories = samples.Select(item => new CategoryResult(item.Kind, item.Amount * Unit, 150)).ToArray(),
-            CategoryFiles = files.ToDictionary(file => file.Category, file => (IReadOnlyList<ScanEntry>)new[] { file })
+            CategoryFiles = files.ToDictionary(file => file.Category, file => (IReadOnlyList<ScanEntry>)(file.Category == StorageCategory.Documents
+                ? new[] { file, Document("Tableaux", 3), Document("Rapport", 2), Document("Annexe", 1) } : new[] { file }))
         };
+        static ScanEntry Document(string name, int size) =>
+            new(@"C:\Exemple\" + name + ".pdf", name + ".pdf", size * Unit, false, null, StorageCategory.Documents);
     }
 
     private static InstalledApplication[] Applications()

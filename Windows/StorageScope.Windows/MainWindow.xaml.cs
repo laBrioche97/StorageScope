@@ -65,7 +65,7 @@ public partial class MainWindow : Window
             _loadingDelay?.Stop(); _resizeTimer?.Stop();
             Motion.Swap(ExplorerSplit, ExplorerTransitionSnapshot, null, false, new(.5, .5));
         };
-        SizeChanged += (_, _) => UpdateResponsiveColumns();
+        WorkspaceRoot.SizeChanged += (_, _) => UpdateResponsiveColumns();
         PreviewKeyDown += WorkspaceKeyDown;
     }
 
@@ -183,6 +183,7 @@ public partial class MainWindow : Window
         _explorer.Clear();
         _allExplorerItems.Clear();
         IdentifiedText.Text = FilesText.Text = DirectoriesText.Text = ErrorsText.Text = "—";
+        RefreshSectionHeading();
     }
 
     private void SetScanning(bool scanning)
@@ -205,34 +206,34 @@ public partial class MainWindow : Window
         if (LargestFilesGrid is null) return;
         UpdateNavigationLayout();
         LayoutExplorer();
-        var compact = ActualWidth < 950;
-        var available = Math.Max(0, ActualWidth - NavigationColumn.Width.Value - 60);
+        var compact = WorkspaceRoot.ActualWidth < 950;
+        var available = Math.Max(0, WorkspaceRoot.ActualWidth - NavigationColumn.Width.Value - 44);
         var apps = CurrentSection == Section.Applications;
         var choosing = CurrentSection == Section.Explorer && _choosingStorage;
         UpdateCommandBar();
         UpdateInventoryLayout();
-        SearchPanel.Width = Math.Clamp(available * .34, 196, 270);
+        SearchPanel.Width = Math.Clamp(available - 405, 196, 270);
         ApplicationSourceFilter.Visibility = apps ? Visibility.Visible : Visibility.Collapsed;
         FilterToggleButton.Visibility = apps ? Visibility.Collapsed : Visibility.Visible;
         ExtraFilters.Visibility = _compactFiltersOpen && !apps ? Visibility.Visible : Visibility.Collapsed;
         DisplayFilterPanel.Visibility = choosing ? Visibility.Collapsed : Visibility.Visible;
         CleanupLayout.Margin = new Thickness(0,0,0,4);
-        CleanupGrid.Height = Math.Clamp(ActualHeight * .42, 170, 500);
+        CleanupGrid.Height = Math.Clamp(WorkspaceRoot.ActualHeight * .42, 170, 500);
         var explorer = CurrentSection == Section.Explorer;
         ExplorerNavigationBar.Visibility = explorer && !choosing ? Visibility.Visible : Visibility.Collapsed;
         RefreshExplorerButton.Visibility = explorer ? Visibility.Visible : Visibility.Collapsed;
         DirectFilesButton.Visibility = explorer && !choosing && ExplorerShowsGraph ? Visibility.Visible : Visibility.Collapsed;
         ExplorerCard.Visibility = choosing ? Visibility.Collapsed : Visibility.Visible;
-        CleanupActionStatus.TextWrapping = ActualHeight < 650 ? TextWrapping.NoWrap : TextWrapping.Wrap;
+        CleanupActionStatus.TextWrapping = WorkspaceRoot.ActualHeight < 650 ? TextWrapping.NoWrap : TextWrapping.Wrap;
         CleanupActionStatus.TextTrimming = TextTrimming.CharacterEllipsis;
         SelectRecommendedButton.Content = compact ? "Choisir les temporaires" : "Sélectionner les temporaires reconnus";
         SelectRecommendedButton.ToolTip = "Sélectionner uniquement les temporaires reconnus admissibles";
         ClearCleanupButton.Content = compact ? "Décocher" : "Tout décocher";
         DuplicateButton.Content = compact ? "Doublons…" : "Rechercher des doublons…";
         void Show(DataGrid grid, int column, bool visible) { grid.Columns[column].Visibility = visible ? Visibility.Visible : Visibility.Collapsed; }
-        Show(LargestFilesGrid, 3, ActualWidth >= 1000);
-        Show(CleanupGrid, 3, ActualWidth >= 1000);
-        Show(CleanupGrid, 4, ActualWidth >= 1250);
+        UpdateFileLayout();
+        Show(CleanupGrid, 3, WorkspaceRoot.ActualWidth >= 1000);
+        Show(CleanupGrid, 4, WorkspaceRoot.ActualWidth >= 1250);
         CategoryCards.Tag = Math.Clamp((int)(available + 8) / 222, 2, 5);
         UpdateCategoryPresentation();
         RefreshCleanupPresentation();
@@ -258,6 +259,7 @@ public partial class MainWindow : Window
     private void UpdateVolumeHeader()
     {
         RefreshSpaceStatus();
+        UpdateCommandBar();
         RefreshSectionHeading();
     }
 
@@ -503,25 +505,39 @@ public partial class MainWindow : Window
         var cancellation = new CancellationTokenSource(); _inventoryCancellation = cancellation;
         var generation = ++_inventoryGeneration;
         RefreshSectionHeading();
-        IReadOnlyList<InstalledApplication> detected;
-        try { detected = await _products.DetectAsync(cancellation.Token); }
-        catch
+        var enriching = false;
+        try
         {
-            if (ReferenceEquals(_inventoryCancellation, cancellation)) { _inventoryCancellation = null; RefreshSectionHeading(); }
-            cancellation.Dispose();
-            throw;
+            var detected = await _products.DetectAsync(cancellation.Token);
+            if (_closing || generation != _inventoryGeneration) return;
+            var prepared = await Task.Run(() => detected.Select(app => (App: app, Key: SessionIconCache.Key(app))).ToArray(), cancellation.Token);
+            if (_closing || generation != _inventoryGeneration) return;
+            _allApplications = prepared.Select(pair => pair.App with { Icon = _activeIcons.GetValueOrDefault(pair.Key) ?? _iconCache.Peek(pair.Key) ?? pair.App.Icon }).ToArray();
+            _activeIcons = prepared.Select((pair, i) => (pair.Key, Icon: _allApplications[i].Icon)).Where(pair => !ReferenceEquals(pair.Icon, ApplicationIcons.Fallback)).GroupBy(pair => pair.Key).ToDictionary(group => group.Key, group => group.First().Icon);
+            var selectedSource = ApplicationSourceFilter.SelectedItem as string;
+            ApplicationSourceFilter.ItemsSource = new[] { "Toutes les sources" }.Concat(_allApplications.Select(item => item.Provider).Distinct().Order());
+            ApplicationSourceFilter.SelectedItem = selectedSource is not null && _allApplications.Any(item => item.Provider == selectedSource) ? selectedSource : "Toutes les sources";
+            ApplyApplicationFilter();
+            enriching = true;
+            _ = EnrichApplicationsAsync(_allApplications, generation, cancellation);
         }
-        if (_closing || generation != _inventoryGeneration) return;
-        var prepared = await Task.Run(() => detected.Select(app => (App: app, Key: SessionIconCache.Key(app))).ToArray(), cancellation.Token);
-        if (_closing || generation != _inventoryGeneration) return;
-        _allApplications = prepared.Select(pair => pair.App with { Icon = _activeIcons.GetValueOrDefault(pair.Key) ?? _iconCache.Peek(pair.Key) ?? pair.App.Icon }).ToArray();
-        _activeIcons = prepared.Select((pair, i) => (pair.Key, Icon: _allApplications[i].Icon)).Where(pair => !ReferenceEquals(pair.Icon, ApplicationIcons.Fallback)).GroupBy(pair => pair.Key).ToDictionary(group => group.Key, group => group.First().Icon);
-        var selectedSource = ApplicationSourceFilter.SelectedItem as string;
-        ApplicationSourceFilter.ItemsSource = new[] { "Toutes les sources" }.Concat(_allApplications.Select(item => item.Provider).Distinct().Order());
-        ApplicationSourceFilter.SelectedItem = selectedSource is not null && _allApplications.Any(item => item.Provider == selectedSource) ? selectedSource : "Toutes les sources";
-        ApplyApplicationFilter();
-        _ = EnrichApplicationsAsync(_allApplications, generation, cancellation);
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        finally
+        {
+            if (!enriching) FinishInventory(cancellation);
+        }
     }
+
+    private void FinishInventory(CancellationTokenSource cancellation)
+    {
+        if (ReferenceEquals(_inventoryCancellation, cancellation))
+        {
+            _inventoryCancellation = null;
+            if (!_closing) RefreshSectionHeading();
+        }
+        cancellation.Dispose();
+    }
+
     private async Task EnrichApplicationsAsync(IReadOnlyList<InstalledApplication> detected, int generation, CancellationTokenSource cancellation)
     {
         using var limit = new SemaphoreSlim(3);
@@ -558,7 +574,7 @@ public partial class MainWindow : Window
             }));
         }
         catch (OperationCanceledException) { }
-        finally { if (ReferenceEquals(_inventoryCancellation, cancellation)) { _inventoryCancellation = null; RefreshSectionHeading(); } cancellation.Dispose(); }
+        finally { FinishInventory(cancellation); }
     }
     private void ApplyApplicationFilter()
     {

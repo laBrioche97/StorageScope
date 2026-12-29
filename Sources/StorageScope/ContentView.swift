@@ -306,8 +306,24 @@ private struct ExplorerStorageChooser: View {
 
 private struct StorageResultsView: View {
     @EnvironmentObject private var model: AppModel
+    @State private var detailedItem: FileSystemItem?
 
     var body: some View {
+        GeometryReader { area in
+            results(inlineDetails: area.size.width >= 838 && area.size.height >= 585)
+        }
+        .sheet(item: $detailedItem) { item in
+            VStack(spacing: 0) {
+                ItemDetailView(item: item)
+                HStack {
+                    Spacer()
+                    Button("Fermer") { detailedItem = nil }.keyboardShortcut(.cancelAction)
+                }.padding(14)
+            }.frame(width: 430, height: 440)
+        }
+    }
+
+    private func results(inlineDetails: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             WorkspaceHeading(title: model.sidebar?.rawValue ?? "Vue d’ensemble", subtitle: volumeSummary,
                              search: model.snapshot == nil ? nil : "Rechercher un élément")
@@ -341,12 +357,12 @@ private struct StorageResultsView: View {
                 }
                 HStack(spacing: 0) {
                     ItemTable(items: model.visibleItems)
-                    if let selected = model.selectedItems.first, model.selectedItems.count == 1 {
+                    if inlineDetails, model.selectedItems.count == 1, let selected = model.selectedItems.first {
                         Divider()
                         ItemDetailView(item: selected).frame(width: 248)
                     }
                 }.workspaceSurface()
-                selectionBar
+                selectionBar(inlineDetails: inlineDetails)
             } else if model.isScanning {
                 ContentUnavailableView("Préparation de l’index…", systemImage: "externaldrive.badge.timemachine", description: Text("Les premiers résultats apparaîtront après environ 1 000 éléments."))
             } else {
@@ -395,15 +411,22 @@ private struct StorageResultsView: View {
         return Array(all.dropFirst(min(rootParts.count, all.count)))
     }
 
-    @ViewBuilder private var selectionBar: some View {
-        if !model.selectedItems.isEmpty {
-            HStack {
-                Text("\(model.selectedItems.count) élément(s) sélectionné(s) · \(StorageAmount.label(model.selectedBytes))")
+    @ViewBuilder private func selectionBar(inlineDetails: Bool) -> some View {
+        let selection = model.selectedItems
+        if !selection.isEmpty {
+            HStack(spacing: 10) {
+                let count = selection.count == 1 ? "1 élément sélectionné" : "\(selection.count.formatted()) éléments sélectionnés"
+                Text(count + " · " + StorageAmount.label(model.selectedBytes))
+                    .font(.system(size: 13, weight: .medium)).lineLimit(1)
                 Spacer()
-                Button("Mettre à la corbeille", role: .destructive) { model.requestTrashSelection() }
-                    .disabled(model.selectedItems.contains { !$0.canRequestTrash })
+                if !inlineDetails, selection.count == 1 {
+                    Button("Détails", systemImage: "info.circle") { detailedItem = selection.first }
+                        .buttonStyle(WorkspaceButton())
+                }
+                Button("Mettre à la Corbeille…", role: .destructive) { model.requestTrashSelection() }
+                    .buttonStyle(WorkspaceButton())
+                    .disabled(model.operationsAreBusy || selection.contains { !$0.canRequestTrash })
             }
-            .padding(10).background(.bar)
         }
     }
 }
@@ -591,19 +614,19 @@ private struct ItemDetailView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                Image(systemName: item.isDirectory ? "folder.fill" : "doc.fill").font(.system(size: 42)).foregroundStyle(item.isDirectory ? .blue : .secondary)
-                Text(item.name).font(.headline).textSelection(.enabled)
-                LabeledContent("Sur disque", value: StorageAmount.label(item.allocatedSize))
-                LabeledContent("Taille logique", value: StorageAmount.label(item.logicalSize))
+                Image(systemName: item.isDirectory ? "folder.fill" : item.category.symbol)
+                    .font(.system(size: 35)).foregroundStyle(item.isDirectory ? Color.blue : item.category.tint)
+                Text(item.name).font(.system(size: 16, weight: .semibold)).textSelection(.enabled)
+                LabeledContent("Sur disque", value: item.hasKnownSize ? StorageAmount.label(item.allocatedSize) : "Taille inconnue")
+                LabeledContent("Taille logique", value: item.hasKnownSize ? StorageAmount.label(item.logicalSize) : "Taille inconnue")
                 LabeledContent("Type", value: item.category.rawValue)
                 LabeledContent("Risque", value: DeletionSafetyPolicy.requiresApplicationDataReview(item.url) ? "Données d’application — à examiner" : item.safety.rawValue)
                 if let modified = item.modificationDate { LabeledContent("Modification", value: modified.formatted(date: .numeric, time: .omitted)) }
                 Text(item.url.path).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
                 Divider()
-                Button("Afficher dans le Finder") { model.reveal(item) }.buttonStyle(.borderedProminent)
-                Button("Copier le chemin") { model.copyPath(item) }
-                Button("Mettre à la corbeille", role: .destructive) { model.requestTrashSelection() }.disabled(!item.canRequestTrash)
-            }.padding(16)
+                Button("Afficher dans le Finder", systemImage: "folder") { model.reveal(item) }.buttonStyle(WorkspaceButton(compact: true))
+                Button("Copier le chemin", systemImage: "doc.on.doc") { model.copyPath(item) }.buttonStyle(WorkspaceButton(compact: true))
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
         }
     }
 }

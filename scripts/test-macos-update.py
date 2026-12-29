@@ -127,8 +127,18 @@ def launch_scenario(name, should_succeed):
     subprocess.run(['codesign', '--force', '--sign', '-', str(app)], check=True, capture_output=True)
     mount = None
     if name == 'read-only':
-        image = root / 'read-only.dmg'
-        subprocess.run(['hdiutil', 'create', '-srcfolder', str(folder), '-volname', 'StorageScopeValidation', '-format', 'UDRO', str(image)], check=True, capture_output=True)
+        # A runner may briefly keep a disk image device busy. Retry fixture creation only.
+        # The mount and the actual updater rejection must still succeed on their first run.
+        for attempt in range(3):
+            image = root / f'read-only-{attempt}.dmg'
+            try:
+                subprocess.run(['hdiutil', 'create', '-srcfolder', str(folder), '-volname', 'StorageScopeValidation',
+                                '-format', 'UDRO', str(image)], check=True, timeout=60)
+                break
+            except subprocess.CalledProcessError:
+                if attempt == 2:
+                    raise
+                time.sleep(2 ** attempt)
         mount = root / 'read-only-mounted'; mount.mkdir(exist_ok=True)
         subprocess.run(['hdiutil', 'attach', '-nobrowse', '-readonly', '-mountpoint', str(mount), str(image)], check=True, capture_output=True)
         app = mount / 'StorageScope.app'; info_file = app / 'Contents/Info.plist'

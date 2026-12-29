@@ -28,7 +28,7 @@ public partial class MainWindow
     private bool _overlayOpen;
     private void ToggleNavigation_Click(object sender, RoutedEventArgs e)
     {
-        if (ActualWidth < 950) _overlayOpen = !_overlayOpen;
+        if (WorkspaceRoot.ActualWidth < 950) _overlayOpen = !_overlayOpen;
         else _navigationCollapsed = !_navigationCollapsed;
         UpdateResponsiveColumns();
         if (_overlayOpen) ((ListBoxItem)SectionNavigation.SelectedItem)?.Focus();
@@ -44,7 +44,7 @@ public partial class MainWindow
     private void UpdateNavigationLayout()
     {
         if (SectionNavigation is null) return;
-        var compact = ActualWidth < 950;
+        var compact = WorkspaceRoot.ActualWidth < 950;
         if (!compact) _overlayOpen = false;
         var pinned = !compact && !_navigationCollapsed;
         NavigationColumn.Width = new GridLength(pinned ? 217 : 0);
@@ -170,6 +170,10 @@ public partial class MainWindow
     }
     private void ExplorerRow_Loading(object sender, DataGridRowEventArgs e)
     {
+        // A virtualized row may have been used for a different bubble before scrolling.
+        if (e.Row.Item is ScanEntry entry && entry.Path == _highlightedExplorerPath)
+            e.Row.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
+        else e.Row.ClearValue(Control.BackgroundProperty);
         e.Row.MouseEnter -= ExplorerRow_MouseEnter; e.Row.MouseEnter += ExplorerRow_MouseEnter;
         e.Row.MouseLeave -= ExplorerRow_MouseLeave; e.Row.MouseLeave += ExplorerRow_MouseLeave;
     }
@@ -194,8 +198,8 @@ public partial class MainWindow
         System.Windows.Automation.AutomationProperties.SetItemStatus(ExplorerCombinedButton, _bubbleMode ? "Mode préféré sélectionné" : "Non sélectionné");
         System.Windows.Automation.AutomationProperties.SetItemStatus(ExplorerListButton, !_bubbleMode ? "Mode préféré sélectionné" : "Non sélectionné");
         ExplorerGrid.Columns[2].Visibility = showGraph ? Visibility.Collapsed : Visibility.Visible;
-        ExplorerGrid.Columns[3].Visibility = !showGraph && ActualWidth >= 1000 ? Visibility.Visible : Visibility.Collapsed;
-        ExplorerGrid.Columns[4].Visibility = !showGraph && ActualWidth >= 1100 ? Visibility.Visible : Visibility.Collapsed;
+        ExplorerGrid.Columns[3].Visibility = !showGraph && WorkspaceRoot.ActualWidth >= 1000 ? Visibility.Visible : Visibility.Collapsed;
+        ExplorerGrid.Columns[4].Visibility = !showGraph && WorkspaceRoot.ActualWidth >= 1100 ? Visibility.Visible : Visibility.Collapsed;
         ExplorerSplit.ColumnDefinitions[1].Width = new GridLength(showGraph && !stacked ? 1 : 0, GridUnitType.Star);
         ExplorerSplit.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
         ExplorerSplit.RowDefinitions[1].Height = new GridLength(stacked ? 1 : 0, GridUnitType.Star);

@@ -1,17 +1,24 @@
 # StorageScope
 
-StorageScope est une application native pour **macOS et Windows**, locale et sans télémétrie, qui répond à une question simple : **qu’est-ce qui occupe réellement le stockage de cet ordinateur ?**
+**StorageScope 3.9.0** montre ce qui occupe l’espace de votre disque sur **Mac et Windows**. L’analyse se fait sur l’appareil, sans télémétrie. Les deux applications natives utilisent SwiftUI et AppKit sur Mac, WPF sur Windows.
 
-La version 3.8.1 propose une application SwiftUI sur macOS et une application WPF autonome sur Windows. Elle analyse les fichiers accessibles, classe tout l’espace identifié, agrège les dossiers, permet une exploration exhaustive et ne modifie que les éléments explicitement confirmés.
+## Se repérer dans StorageScope
+
+- **Applications et jeux** affiche la taille, l’emplacement et la méthode de désinstallation de l’élément sélectionné. Dans une petite fenêtre, ouvrez **Détails** pour consulter ces informations.
+- **Vue d’ensemble** réunit la capacité du disque, la répartition des fichiers identifiés et les fichiers les plus volumineux. Ouvrez **Catégories** pour comparer les totaux et examiner les fichiers d’un groupe.
+- **Explorateur** affiche les dossiers en liste ou en bulles proportionnelles à leur taille. Le bouton en haut à gauche masque ou affiche la barre latérale.
+- **Nettoyage conseillé** détaille les suggestions. Vous choisissez les éléments à examiner avant de confirmer leur déplacement vers la Corbeille.
+
+Utilisez **⌘ F** sur Mac ou **Ctrl + F** sur Windows pour rejoindre la recherche de la section affichée. Les filtres de taille vont de 10 Mo à 10 Go.
 
 ## Installer StorageScope 3
 
-Ouvrir [Téléchargements](https://labrioche.tech/telechargements) depuis un ordinateur compatible, puis cliquer sur **Télécharger StorageScope**. Le site ne propose aucun fichier si la plateforme n'est pas prise en charge ou si son installateur n'est pas publié.
+Ouvrez [Téléchargements](https://labrioche.tech/telechargements#storagescope) depuis un ordinateur compatible et choisissez **Télécharger StorageScope**.
 
-- **Windows 10 version 2004 ou ultérieur / Windows 11, x64 ou ARM64** : ouvrir l’installateur proposé ; la distribution actuelle sans certificat Windows porte le nom `StorageScope-Windows-Setup-DEVELOPMENT.exe`. Il choisit le processeur natif, inclut .NET et conserve une seule version après validation du remplacement. Windows peut afficher SmartScreen.
-- **macOS 14 ou ultérieur, Apple Silicon uniquement** : ouvrir `StorageScope-macOS-arm64-DEVELOPMENT.pkg` (version de test). Le paquet Apple Silicon installe le logiciel dans Applications. L'Accès complet au disque reste une permission explicite dans les réglages macOS.
+- **Windows 10 version 2004 ou ultérieure et Windows 11, x64 ou ARM64**. Lancez `StorageScope-Windows-Setup-DEVELOPMENT.exe`. L’installateur choisit l’architecture native et inclut .NET. SmartScreen peut afficher un avertissement en l’absence de signature Authenticode.
+- **macOS 14 ou version ultérieure sur Apple Silicon**. Ouvrez `StorageScope-macOS-arm64-DEVELOPMENT.pkg`. Le paquet installe le logiciel dans Applications. La version de test est signée ad hoc, sans certificat Developer ID ni notarisation Apple. Une autorisation individuelle dans Réglages Système → Confidentialité et sécurité peut être nécessaire pour le paquet puis le premier lancement. Gardez Gatekeeper activé. L’accès complet au disque reste une permission distincte.
 
-Le premier passage depuis une version 3.0/3.1 nécessite cet installateur. La version Windows 3.2 embarque une clé publique de mise à jour : nouveautés, acceptation, contrôle du manifeste signé et du paquet, installation puis redémarrage. **Plus tard** laisse la version actuelle utilisable. Le démarrage, l’analyse et le nettoyage n’exigent ni réseau ni compte. La distribution macOS 3.5.0 est une version de test : application signée ad hoc, sans certificat Developer ID ni notarisation Apple. Une autorisation individuelle dans Réglages Système → Confidentialité et sécurité peut être nécessaire pour le paquet puis le premier lancement. Garder Gatekeeper activé. Sparkle vérifie les archives et le flux de mise à jour avec une clé Ed25519 dédiée ; cette authentification ne remplace pas la signature Apple. Les versions ultérieures peuvent nécessiter une nouvelle autorisation macOS, notamment pour l’accès complet au disque.
+Depuis Windows 3.0 ou 3.1, installez cette version manuellement. À partir de la version 3.2, StorageScope vérifie le manifeste signé et le paquet avant de procéder à la mise à jour. Sur Mac, Sparkle authentifie les mises à jour avec une clé Ed25519 dédiée. **Plus tard** conserve la version actuelle. Le démarrage, l’analyse et le nettoyage fonctionnent hors ligne, sans compte.
 
 ## Sur Mac : réactivité et diagnostics
 
