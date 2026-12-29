@@ -13,34 +13,33 @@ struct ApplicationsView: View {
 
     private var selected: ApplicationRowPresentation? { rows.first { $0.id == selectedID } }
     private var queryKey: String { inventory.revision.uuidString + "|" + model.searchText + "|" + model.sort.rawValue + "|\(model.sizeFilter.rawValue)|\(model.applicationProtectionFilter)" }
+    private var inventoryCount: String {
+        let count = rows.count
+        let applications = "\(count.formatted()) application" + (count > 1 ? "s" : "")
+        let games = model.managedGames.count
+        return games == 0 ? applications : applications + " · \(games.formatted()) " + (games == 1 ? "jeu reconnu" : "jeux reconnus")
+    }
+
     var body: some View {
         GeometryReader { geometry in
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .center, spacing: 12) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Applications et jeux").font(.system(size: geometry.size.width < 800 ? 23 : 29, weight: .bold, design: .rounded))
-                        Text("\(rows.count) applications · \(model.managedGames.count) jeux reconnus").foregroundStyle(.secondary)
+            let inspectorVisible = geometry.size.width >= 838
+            VStack(alignment: .leading, spacing: 14) {
+                HStack(spacing: 9) {
+                    WorkspaceHeading(title: "Applications et jeux", subtitle: inventoryCount, search: "Rechercher une application")
+                    if model.applicationsAreLoading {
+                        ProgressView().controlSize(.small).accessibilityLabel("Actualisation des applications")
+                    } else {
+                        Button("Actualiser les applications et les jeux", systemImage: "arrow.clockwise") { model.loadApplications() }
+                            .labelStyle(.iconOnly).buttonStyle(WorkspaceButton()).help("Actualiser les applications et les jeux")
                     }
-                    Spacer(minLength: 0)
-                    if model.applicationsAreLoading { ProgressView().controlSize(.small).accessibilityLabel("Actualisation des applications") }
-                    Button { model.loadApplications() } label: { Image(systemName: "arrow.clockwise").font(.title3) }
-                        .help("Actualiser les applications et les jeux").accessibilityLabel("Actualiser les applications et les jeux")
-                        .disabled(model.applicationsAreLoading)
                 }
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 12) {
-                        Picker("État", selection: $model.applicationProtectionFilter) {
-                            Text("Toutes les apps").tag(0); Text("Désinstallables").tag(1); Text("Protégées et services").tag(2)
-                        }.labelsHidden().frame(width: 190)
-                        ResultFilters(showsKind: false)
-                    }.padding(.vertical, 2)
-                }
+                ResultFilters(showsKind: false)
                 if !model.managedGames.isEmpty {
                     DisclosureGroup(isExpanded: $showGames) {
-                        ScrollView { ManagedGamesPanel() }.frame(maxHeight: 210)
+                        ScrollView { ManagedGamesPanel() }.frame(maxHeight: min(210, geometry.size.height * 0.32))
                     } label: {
                         Label("Jeux et bibliothèques · \(model.managedGames.count)", systemImage: "gamecontroller.fill").font(.headline)
-                    }.padding(14).background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 14))
+                    }.padding(10).workspaceSurface(10)
                 }
                 HStack(spacing: 0) {
                     ZStack {
@@ -53,34 +52,40 @@ struct ApplicationsView: View {
                             }
                         }
                     }
-                    if geometry.size.width >= 860, let selected {
-                        Divider().padding(.vertical, 16)
-                        ApplicationInspector(row: selected, icon: inventory.applicationIcons[selected.id]) { model.prepareUninstall(selected.application) }
-                            .frame(width: 282).softTransition(selected.id)
+                    if inspectorVisible, let selected {
+                        Divider()
+                        ApplicationInspector(row: selected, icon: inventory.applicationIcons[selected.id])
+                            .frame(width: min(290, max(246, geometry.size.width * 0.285)))
+                            .softTransition(selected.id, zoom: false)
                     }
                 }
-                .background(.background, in: RoundedRectangle(cornerRadius: 18))
-                .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(.primary.opacity(0.08)))
-                .clipShape(RoundedRectangle(cornerRadius: 18))
-                HStack(spacing: 12) {
-                    Label("Documents et sauvegardes conservés par défaut", systemImage: "checkmark.shield").font(.caption).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .workspaceSurface()
+                HStack(spacing: 10) {
+                    Label("Documents et sauvegardes conservés par défaut", systemImage: "checkmark.shield")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
                     Spacer(minLength: 0)
-                    if let selected {
-                        if geometry.size.width < 860 { Button("Détails", systemImage: "info.circle") { showDetails = true } }
-                        Button("Vérifier la désinstallation…") { model.prepareUninstall(selected.application) }
-                            .buttonStyle(.borderedProminent).disabled(model.operationsAreBusy)
+                    if !inspectorVisible {
+                        Button("Détails", systemImage: "info.circle") { showDetails = true }
+                            .buttonStyle(WorkspaceButton()).disabled(selected == nil)
                     }
+                    Button("Vérifier la désinstallation…") {
+                        if let selected { model.prepareUninstall(selected.application) }
+                    }
+                    .buttonStyle(WorkspaceButton(prominent: true))
+                    .disabled(selected == nil || model.operationsAreBusy)
                 }
-            }.padding(24)
+            }.padding(.horizontal, 22).padding(.top, 21).padding(.bottom, 17)
             .sheet(isPresented: $showDetails, onDismiss: {
                 if let application = pendingUninstall { pendingUninstall = nil; model.prepareUninstall(application) }
             }) {
                 if let selected {
                     VStack {
                         HStack { Spacer(); Button("Fermer") { showDetails = false }.keyboardShortcut(.cancelAction) }
-                        ApplicationInspector(row: selected, icon: inventory.applicationIcons[selected.id]) {
+                        ApplicationInspector(row: selected, icon: inventory.applicationIcons[selected.id])
+                        Button("Vérifier la désinstallation…") {
                             pendingUninstall = selected.application; showDetails = false
-                        }
+                        }.buttonStyle(WorkspaceButton(prominent: true)).disabled(model.operationsAreBusy)
                     }.padding(20).frame(width: 430, height: 490)
                 }
             }
@@ -108,25 +113,41 @@ struct ApplicationsView: View {
 private struct ApplicationInspector: View {
     let row: ApplicationRowPresentation
     let icon: NSImage?
-    let uninstall: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
+            VStack(alignment: .leading, spacing: 14) {
                 Image(nsImage: icon ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: "Application")!)
-                    .resizable().scaledToFit().frame(width: 76, height: 76).accessibilityLabel(row.application.displayName)
-                VStack(alignment: .leading, spacing: 7) {
-                    Text(row.application.displayName).font(.title2.bold()).textSelection(.enabled)
-                    Text(row.size).font(.headline).monospacedDigit()
-                    Label(row.permission, systemImage: row.application.isProtected ? "lock.shield" : "checkmark.circle").font(.callout).foregroundStyle(.secondary)
+                    .resizable().scaledToFit().frame(width: 58, height: 58).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(row.application.displayName).font(.system(size: 18, weight: .bold)).textSelection(.enabled)
+                    Text(row.application.version.map { "v" + $0 + " · " + row.source } ?? row.source)
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 Divider()
-                Text("Avant de désinstaller").font(.headline)
-                Text("L’application et ses caches reconnus sont examinés avant toute action. Vos documents, projets et sauvegardes restent conservés par défaut.").font(.callout).foregroundStyle(.secondary)
-                if let explanation = row.application.eligibility.explanation { Text(explanation).font(.callout).foregroundStyle(.secondary) }
-                Text(row.application.bundleURL.path).font(.caption).foregroundStyle(.secondary).textSelection(.enabled)
-                Button("Afficher dans le Finder", systemImage: "folder") { NSWorkspace.shared.activateFileViewerSelecting([row.application.bundleURL]) }
-                Button("Vérifier la désinstallation…", action: uninstall).buttonStyle(.borderedProminent)
-            }.padding(22)
-        }
+                VStack(alignment: .leading, spacing: 5) {
+                    Text("Espace sur disque").font(.system(size: 12)).foregroundStyle(.secondary)
+                    Text(row.diskSpace).font(.system(size: 21, weight: .semibold)).monospacedDigit()
+                    if !row.measurement.isEmpty { Text("Taille " + row.measurement.lowercased()).font(.callout).foregroundStyle(.secondary) }
+                }.accessibilityElement(children: .combine)
+                VStack(alignment: .leading, spacing: 6) {
+                    Label(row.permission, systemImage: row.application.isProtected ? "lock.shield" : "checkmark.circle")
+                        .font(.system(size: 13, weight: .semibold))
+                    Text(row.application.eligibility.explanation ?? "Les caches seront examinés avant toute action.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                Divider()
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("Emplacement").fontWeight(.semibold)
+                    Text(row.application.bundleURL.path).font(.system(size: 12)).foregroundStyle(.secondary)
+                        .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                    Button("Afficher dans le Finder", systemImage: "folder") {
+                        NSWorkspace.shared.activateFileViewerSelecting([row.application.bundleURL])
+                    }.buttonStyle(WorkspaceButton(compact: true))
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading).padding(18)
+        }.background(AppTheme.canvas(scheme).opacity(0.5))
     }
 }

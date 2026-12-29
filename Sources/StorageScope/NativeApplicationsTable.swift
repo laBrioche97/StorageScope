@@ -14,13 +14,14 @@ struct NativeApplicationsTable: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView(); scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true; scroll.borderType = .noBorder
-        let table = InventoryTable(); table.rowHeight = 64; table.usesAutomaticRowHeights = false
-        table.intercellSpacing = NSSize(width: 8, height: 3); table.backgroundColor = .clear
+        scroll.drawsBackground = false
+        let table = InventoryTable(); table.style = .plain; table.rowHeight = 58; table.usesAutomaticRowHeights = false
+        table.intercellSpacing = NSSize(width: 6, height: 1); table.backgroundColor = .clear
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         table.allowsEmptySelection = true; table.allowsMultipleSelection = false
-        for (id, title, width) in [("name", "Application", 250.0), ("size", "Espace sur disque", 145.0), ("permission", "Désinstallation", 145.0)] {
+        for (id, title, width) in [("name", "Application", 230.0), ("size", "Espace sur disque", 132.0), ("permission", "Désinstallation", 139.0)] {
             let column = NSTableColumn(identifier: .init(id)); column.title = title; column.width = width
-            column.minWidth = id == "name" ? 190 : width; column.isEditable = false
+            column.minWidth = id == "name" ? 172 : width; column.isEditable = false
             table.addTableColumn(column)
         }
         table.dataSource = context.coordinator; table.delegate = context.coordinator
@@ -88,13 +89,24 @@ struct NativeApplicationsTable: NSViewRepresentable {
             }
         }
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
+        func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
+            let id = NSUserInterfaceItemIdentifier("InventoryRow")
+            let view = tableView.makeView(withIdentifier: id, owner: nil) as? InventoryRow ?? InventoryRow()
+            view.identifier = id
+            return view
+        }
         func tableView(_ tableView: NSTableView, viewFor column: NSTableColumn?, row: Int) -> NSView? {
             guard rows.indices.contains(row), let column else { return nil }
             let item = rows[row], id = column.identifier.rawValue
             let cell = (tableView.makeView(withIdentifier: column.identifier, owner: nil) as? NSTableCellView) ?? makeCell(column.identifier)
-            let text = switch id { case "name": item.application.displayName; case "size": item.size; case "source": item.source; default: item.permission }
-            cell.textField?.stringValue = text; cell.toolTip = id == "name" ? item.application.bundleURL.path : item.application.eligibility.explanation ?? text
-            cell.setAccessibilityLabel(text)
+            let text = switch id { case "name": item.application.displayName; case "size": item.diskSpace; case "source": item.source; default: item.permission }
+            cell.textField?.stringValue = text
+            cell.toolTip = id == "name" ? item.application.bundleURL.path : id == "size" ? item.size : item.application.eligibility.explanation ?? text
+            cell.setAccessibilityLabel(id == "size" ? item.size : text)
+            if id == "size" {
+                (cell.viewWithTag(10) as? NSTextField)?.stringValue = item.measurement
+                cell.textField?.frame.origin.y = item.measurement.isEmpty ? 20 : 29
+            }
             if id == "name" {
                 (cell.viewWithTag(10) as? NSTextField)?.stringValue = item.application.version.map { "v" + $0 + " · " + item.source } ?? item.source
                 cell.imageView?.image = parent.icons[item.id] ?? NSImage(systemSymbolName: "app.fill", accessibilityDescription: "Application")
@@ -109,17 +121,24 @@ struct NativeApplicationsTable: NSViewRepresentable {
             return cell
         }
         private func makeCell(_ id: NSUserInterfaceItemIdentifier) -> NSTableCellView {
-            let cell = NSTableCellView(frame: NSRect(x: 0, y: 0, width: 290, height: 64)); cell.identifier = id
-            let name = id.rawValue == "name"
-            let label = NSTextField(labelWithString: ""); label.font = name ? .systemFont(ofSize: 13, weight: .semibold) : .systemFont(ofSize: 12)
-            label.frame = NSRect(x: name ? 62 : 5, y: name ? 32 : 22, width: name ? 222 : 280, height: 18)
+            let cell = NSTableCellView(frame: NSRect(x: 0, y: 0, width: 290, height: 58)); cell.identifier = id
+            let name = id.rawValue == "name", size = id.rawValue == "size"
+            let left: CGFloat = name ? 57 : 6
+            let label = NSTextField(labelWithString: "")
+            label.font = name ? .systemFont(ofSize: 13, weight: .semibold)
+                : size ? .monospacedDigitSystemFont(ofSize: 12, weight: .medium) : .systemFont(ofSize: 12)
+            label.frame = NSRect(x: left, y: name || size ? 29 : 20, width: 284 - left, height: 18)
             label.usesSingleLineMode = true; label.lineBreakMode = .byTruncatingTail; label.autoresizingMask = .width
             cell.addSubview(label); cell.textField = label
             if name {
-                let image = NSImageView(frame: NSRect(x: 8, y: 10, width: 42, height: 42)); image.imageScaling = .scaleProportionallyUpOrDown
+                let image = NSImageView(frame: NSRect(x: 9, y: 10, width: 38, height: 38)); image.imageScaling = .scaleProportionallyUpOrDown
                 cell.addSubview(image); cell.imageView = image
-                let detail = NSTextField(labelWithString: ""); detail.tag = 10; detail.font = .systemFont(ofSize: 11); detail.textColor = .secondaryLabelColor
-                detail.frame = NSRect(x: 62, y: 13, width: 222, height: 16); detail.autoresizingMask = .width; detail.lineBreakMode = .byTruncatingTail
+            }
+            if name || size {
+                let detail = NSTextField(labelWithString: ""); detail.tag = 10
+                detail.font = .systemFont(ofSize: 11.5); detail.textColor = .secondaryLabelColor
+                detail.frame = NSRect(x: left, y: 11, width: 284 - left, height: 16); detail.autoresizingMask = .width
+                detail.usesSingleLineMode = true; detail.lineBreakMode = .byTruncatingTail
                 cell.addSubview(detail)
             }
             return cell
@@ -158,5 +177,23 @@ struct NativeApplicationsTable: NSViewRepresentable {
         if event.keyCode == 110 || (event.keyCode == 109 && event.modifierFlags.contains(.shift)), selectedRow >= 0 {
             menuProvider?(selectedRow)?.popUp(positioning: nil, at: NSPoint(x: 30, y: rect(ofRow: selectedRow).midY), in: self)
         } else { super.keyDown(with: event) }
+    }
+}
+
+@MainActor private final class InventoryRow: NSTableRowView {
+    override var interiorBackgroundStyle: NSView.BackgroundStyle {
+        NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? super.interiorBackgroundStyle : .normal
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {
+        if NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast {
+            super.drawSelection(in: dirtyRect)
+            return
+        }
+        let scheme: ColorScheme = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+        NSColor(AppTheme.selection(scheme)).setFill()
+        bounds.fill()
+        NSColor(AppTheme.emphasis(scheme)).setFill()
+        NSRect(x: 0, y: 0, width: 3, height: bounds.height).fill()
     }
 }

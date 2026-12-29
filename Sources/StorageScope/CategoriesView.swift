@@ -7,22 +7,33 @@ struct EnhancedCategoriesView: View {
     var body: some View {
         Group {
             if let report = model.displayedCategoryReport, !report.summaries.isEmpty {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 18) {
-                        categoryHeader(report)
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 235), spacing: 14)], spacing: 14) {
-                            ForEach(report.summaries.sorted { $0.allocatedBytes > $1.allocatedBytes }) { summary in
-                                CategoryCard(summary: summary, total: max(1, report.identifiedAllocatedBytes)) {
-                                    model.openCategory(summary.category)
+                let query = model.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                let categories = report.summaries.filter {
+                    query.isEmpty || $0.category.rawValue.localizedStandardContains(query)
+                    || $0.topContributors.contains { $0.name.localizedStandardContains(query) }
+                }.sorted { $0.allocatedBytes > $1.allocatedBytes }
+                VStack(alignment: .leading, spacing: 14) {
+                    WorkspaceHeading(title: "Catégories", subtitle: categorySummary(report), search: "Rechercher une catégorie")
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 14) {
+                            if categories.isEmpty {
+                                ContentUnavailableView("Aucune catégorie trouvée", systemImage: "magnifyingglass",
+                                                       description: Text("Essayez un autre nom de catégorie ou de fichier."))
+                            }
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 12)], spacing: 12) {
+                                ForEach(categories) { summary in
+                                    CategoryCard(summary: summary, total: max(1, report.identifiedAllocatedBytes)) {
+                                        model.openCategory(summary.category)
+                                    }
                                 }
                             }
-                        }
-                        if let volume = model.selectedVolume {
-                            unidentifiedCard(volume: volume, identified: report.identifiedAllocatedBytes)
-                        }
+                            if query.isEmpty, let volume = model.selectedVolume, volume.statisticsAvailable {
+                                unidentifiedCard(volume: volume, identified: report.identifiedAllocatedBytes)
+                            }
+                        }.padding(.trailing, 3).padding(.bottom, 16)
                     }
-                    .padding(24)
                 }
+                .padding(.horizontal, 22).padding(.top, 21)
             } else if model.isScanning {
                 VStack(spacing: 14) {
                     ProgressView().controlSize(.large)
@@ -42,29 +53,9 @@ struct EnhancedCategoriesView: View {
         }
     }
 
-    private func categoryHeader(_ report: CategoryReport) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading) {
-                    Text("Répartition du stockage").font(.largeTitle.bold())
-                    Text("\(ByteCountFormatter.storage.string(fromByteCount: report.identifiedAllocatedBytes)) classés sur l’ensemble des fichiers accessibles")
-                        .font(.title3).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if model.isScanning {
-                    Label("Calcul en cours", systemImage: "chart.bar.fill")
-                        .font(.caption.bold()).foregroundStyle(.orange)
-                } else if !report.isComplete {
-                    Label("À actualiser", systemImage: "exclamationmark.triangle.fill")
-                        .font(.caption.bold()).foregroundStyle(.orange)
-                } else {
-                    Label("Analyse complète", systemImage: "checkmark.circle.fill")
-                        .font(.caption.bold()).foregroundStyle(.green)
-                }
-            }
-            Text("« Autres » contient uniquement des fichiers identifiés mais non classés. Les zones protégées, snapshots et blocs non attribuables sont affichés séparément.")
-                .font(.callout).foregroundStyle(.secondary)
-        }
+    private func categorySummary(_ report: CategoryReport) -> String {
+        let status = model.isScanning ? "Analyse en cours" : report.isComplete ? "Analyse complète" : "Analyse partielle"
+        return "\(ByteCountFormatter.storage.string(fromByteCount: report.identifiedAllocatedBytes)) identifiés · " + status
     }
 
     private func unidentifiedCard(volume: StorageVolume, identified: Int64) -> some View {
@@ -73,7 +64,7 @@ struct EnhancedCategoriesView: View {
             Image(systemName: "externaldrive.badge.questionmark").font(.title)
             VStack(alignment: .leading, spacing: 4) {
                 Text(model.isScanning ? "Pas encore identifié" : "Système, snapshots et zones non analysées").font(.headline)
-                Text("Cet écart n’est pas fusionné avec la catégorie Autres.").font(.caption).foregroundStyle(.secondary)
+                Text("La catégorie Autres regroupe uniquement les fichiers identifiés sans catégorie connue.").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             Text(ByteCountFormatter.storage.string(fromByteCount: difference)).font(.title3.bold()).monospacedDigit()
@@ -92,30 +83,38 @@ struct CategoryCard: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(alignment: .leading, spacing: 11) {
-                HStack {
-                    Image(systemName: icon).font(.title2).foregroundStyle(color)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 9) {
+                    Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(color)
+                        .frame(width: 30, height: 30).background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
+                    Text(summary.category.rawValue).font(.system(size: 13, weight: .semibold)).lineLimit(2)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
+                }
+                HStack(alignment: .firstTextBaseline) {
+                    Text(ByteCountFormatter.storage.string(fromByteCount: summary.allocatedBytes))
+                        .font(.system(size: 20, weight: .bold)).monospacedDigit()
                     Spacer()
                     Text(fraction.formatted(.percent.precision(.fractionLength(fraction < 0.01 ? 1 : 0))))
-                        .font(.caption.bold()).foregroundStyle(.secondary)
+                        .font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
                 }
-                Text(summary.category.rawValue).font(.headline)
-                Text(ByteCountFormatter.storage.string(fromByteCount: summary.allocatedBytes))
-                    .font(.title2.bold()).monospacedDigit()
-                Text("\(summary.fileCount.formatted()) fichier(s)").font(.caption).foregroundStyle(.secondary)
-                ProgressView(value: fraction).tint(color)
-                ForEach(Array(summary.topContributors.sorted { $0.allocatedSize > $1.allocatedSize }.prefix(3))) { contributor in
-                    HStack {
-                        Text(contributor.name).lineLimit(1)
-                        Spacer(minLength: 4)
-                        Text(ByteCountFormatter.storage.string(fromByteCount: contributor.allocatedSize)).monospacedDigit()
-                    }.font(.caption2).foregroundStyle(.secondary)
-                }
+                CapacityBar(ratio: fraction, tint: color)
+                Text("\(summary.fileCount.formatted()) " + (summary.fileCount == 1 ? "fichier" : "fichiers"))
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                VStack(spacing: 4) {
+                    ForEach(Array(summary.topContributors.sorted { $0.allocatedSize > $1.allocatedSize }.prefix(3))) { contributor in
+                        HStack(spacing: 6) {
+                            Text(contributor.name).lineLimit(1).truncationMode(.middle)
+                            Spacer(minLength: 0)
+                            Text(ByteCountFormatter.storage.string(fromByteCount: contributor.allocatedSize))
+                                .monospacedDigit().layoutPriority(1)
+                        }.font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    }
+                }.frame(height: 52, alignment: .top)
             }
-            .frame(maxWidth: .infinity, minHeight: 150, alignment: .leading)
-            .padding(16)
-            .background(color.opacity(0.09), in: RoundedRectangle(cornerRadius: 15))
-            .overlay(RoundedRectangle(cornerRadius: 15).stroke(color.opacity(0.25)))
+            .padding(15)
+            .workspaceSurface()
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("Ouvrir cette catégorie dans l’Explorateur")

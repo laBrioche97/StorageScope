@@ -28,20 +28,20 @@ extension ItemCategory {
     }
     var tint: Color {
         switch self {
-        case .application: .purple
-        case .applicationData: .indigo
-        case .image: .pink
-        case .video: .orange
-        case .audio: .red
-        case .document: .blue
-        case .archive: .brown
-        case .development: .mint
-        case .virtualMachine: .cyan
-        case .backup: .teal
-        case .mailAndMessages: .green
-        case .cacheAndLogs: .yellow
-        case .systemAndLibrary: .gray
-        case .other: .secondary
+        case .application: AppTheme.color(0x8457D9)
+        case .applicationData: AppTheme.color(0x565ED5)
+        case .image: AppTheme.color(0xCB3979)
+        case .video: AppTheme.color(0xE27732)
+        case .audio: AppTheme.color(0xD44753)
+        case .document: AppTheme.color(0x3479D6)
+        case .archive: AppTheme.color(0xA4643F)
+        case .development: AppTheme.color(0x168D79)
+        case .virtualMachine: AppTheme.color(0x248FAF)
+        case .backup: AppTheme.color(0x248691)
+        case .mailAndMessages: AppTheme.color(0x399455)
+        case .cacheAndLogs: AppTheme.color(0xBE811E)
+        case .systemAndLibrary: AppTheme.color(0x747F93)
+        case .other: AppTheme.color(0x64748B)
         }
     }
 }
@@ -80,42 +80,50 @@ struct BriocheLoadingView: View {
 
 struct CategoryOverview: View {
     @EnvironmentObject private var model: AppModel
+    let report: CategoryReport
+    private var sorted: [CategorySummary] {
+        report.summaries.filter { $0.allocatedBytes > 0 }.sorted { $0.allocatedBytes > $1.allocatedBytes }
+    }
     var body: some View {
-        if let report = model.displayedCategoryReport {
-            HStack(spacing: 20) {
-                ZStack {
-                    Canvas { context, size in
-                        let total = Double(max(1, report.identifiedAllocatedBytes))
-                        let center = CGPoint(x: size.width / 2, y: size.height / 2)
-                        var angle = -90.0
-                        for summary in report.summaries where summary.allocatedBytes > 0 {
-                            let end = angle + Double(summary.allocatedBytes) / total * 360
-                            var path = Path(); path.addArc(center: center, radius: min(size.width, size.height) / 2 - 10, startAngle: .degrees(angle), endAngle: .degrees(end), clockwise: false)
-                            context.stroke(path, with: .color(summary.category.tint), style: StrokeStyle(lineWidth: 13, lineCap: .butt))
-                            angle = end
-                        }
-                    }.accessibilityHidden(true)
-                    VStack(spacing: 3) {
-                        Text(ByteCountFormatter.storage.string(fromByteCount: report.identifiedAllocatedBytes)).font(.headline).monospacedDigit()
-                        Text(report.isComplete ? "identifiés" : "analyse partielle").font(.caption2).foregroundStyle(.secondary)
+        let categories = sorted
+        HStack(spacing: 16) {
+            ZStack {
+                Canvas { context, size in
+                    let total = Double(max(1, report.identifiedAllocatedBytes))
+                    let center = CGPoint(x: size.width / 2, y: size.height / 2)
+                    var angle = -90.0
+                    for summary in categories {
+                        let end = angle + Double(summary.allocatedBytes) / total * 360
+                        var path = Path()
+                        path.addArc(center: center, radius: min(size.width, size.height) / 2 - 6,
+                                    startAngle: .degrees(angle), endAngle: .degrees(end), clockwise: false)
+                        context.stroke(path, with: .color(summary.category.tint), lineWidth: 9)
+                        angle = end
                     }
-                }.frame(width: 118, height: 118).accessibilityElement(children: .combine)
-                ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 10) {
-                    ForEach(report.summaries.sorted { $0.allocatedBytes > $1.allocatedBytes }) { summary in
-                        Button { model.openCategory(summary.category) } label: {
-                            VStack(alignment: .leading, spacing: 6) {
-                                Label(summary.category.rawValue, systemImage: summary.category.symbol).foregroundStyle(summary.category.tint)
-                                Text(ByteCountFormatter.storage.string(fromByteCount: summary.allocatedBytes)).font(.headline).foregroundStyle(.primary)
-                                Text("\(summary.fileCount.formatted()) fichiers").font(.caption).foregroundStyle(.secondary)
-                            }.frame(width: 155, alignment: .leading).padding(14)
-                                .background(summary.category.tint.opacity(0.08), in: RoundedRectangle(cornerRadius: 14))
-                                .overlay(RoundedRectangle(cornerRadius: 14).strokeBorder(summary.category.tint.opacity(0.14)))
-                        }.buttonStyle(.plain)
+                }.accessibilityHidden(true)
+                VStack(spacing: 1) {
+                    Text(ByteCountFormatter.storage.string(fromByteCount: report.identifiedAllocatedBytes))
+                        .font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                    Text(report.isComplete ? "identifiés" : "partiels").font(.caption2).foregroundStyle(.secondary)
+                }.frame(width: 64)
+            }.frame(width: 91, height: 91).accessibilityElement(children: .combine)
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 9) {
+                ForEach(categories.prefix(4)) { summary in
+                    Button { model.openCategory(summary.category) } label: {
+                        HStack(spacing: 7) {
+                            Circle().fill(summary.category.tint).frame(width: 9, height: 9)
+                            Text(summary.category.rawValue).lineLimit(1)
+                            Spacer(minLength: 0)
+                            Text(ByteCountFormatter.storage.string(fromByteCount: summary.allocatedBytes))
+                                .fontWeight(.semibold).monospacedDigit()
+                        }.font(.system(size: 12)).padding(.horizontal, 6).frame(height: 27)
+                            .contentShape(Rectangle())
                     }
-                }.padding(.vertical, 6)
+                    .buttonStyle(.plain)
+                    .help("\(summary.category.rawValue) · \(summary.fileCount.formatted()) fichiers")
                 }
-            }.padding(.horizontal, 20).padding(.bottom, 10).frame(maxHeight: 142)
+            }
         }
+        .padding(.horizontal, 15).padding(.vertical, 8)
     }
 }

@@ -19,54 +19,113 @@ struct ContentView: View {
     private let sections: [SidebarSection] = [.applications, .overview, .explorer, .categories, .cleanup]
 
     private var sidebarNavigation: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             ForEach(sections) { section in
+                let selected = model.sidebar == section
                 Button {
                     let previous = model.sidebar
                     model.sidebar = section
-                    // Only a deliberate sidebar entry opens the storage chooser.
-                    // Programmatic category/cleanup navigation already has a target.
                     if section == .explorer, previous != .explorer, !model.isPreviewMode { model.enterExplorer() }
                     if compactWindow { sidebarVisible = false }
                 } label: {
-                    Label(section.rawValue, systemImage: section.icon).font(.system(size: 13, weight: model.sidebar == section ? .semibold : .medium))
-                        .lineLimit(1).frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
-                        .padding(.horizontal, 10).contentShape(Rectangle())
+                    HStack(spacing: 10) {
+                        Image(systemName: section.icon).font(.system(size: 16, weight: .medium))
+                            .frame(width: 21).accessibilityHidden(true)
+                        Text(section.rawValue).font(.system(size: 13, weight: selected ? .semibold : .medium))
+                            .lineLimit(1)
+                    }
+                    .foregroundStyle(selected ? AppTheme.emphasis(colorScheme) : Color.primary)
+                    .frame(maxWidth: .infinity, minHeight: 41, alignment: .leading)
+                    .padding(.horizontal, 12).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .background(model.sidebar == section ? Color.accentColor.opacity(0.16) : Color.clear, in: RoundedRectangle(cornerRadius: 7))
-                .animation(MotionTokens.enabled ? .easeOut(duration: MotionTokens.section) : nil, value: model.sidebar == section)
-                .accessibilityAddTraits(model.sidebar == section ? .isSelected : [])
+                .background(selected ? AppTheme.selection(colorScheme) : Color.clear, in: RoundedRectangle(cornerRadius: 9))
+                .animation(MotionTokens.enabled ? .easeOut(duration: MotionTokens.section) : nil, value: selected)
+                .accessibilityAddTraits(selected ? .isSelected : [])
+            }
+            Spacer(minLength: 8)
+            if let volume = model.selectedVolume { SidebarDisk(volume: volume) }
+            Label("Analyse locale", systemImage: "lock.shield")
+                .font(.system(size: 12)).foregroundStyle(.secondary).padding(.leading, 12).padding(.top, 10)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 19).frame(width: 216)
+        .background(AppTheme.sidebar(colorScheme))
+    }
+
+    private var commandBar: some View {
+        HStack(spacing: 10) {
+            Button("Afficher ou masquer la navigation", systemImage: "sidebar.left") { sidebarVisible.toggle() }
+                .labelStyle(.iconOnly).buttonStyle(WorkspaceButton(plain: true, compact: true))
+                .keyboardShortcut("s", modifiers: [.control, .command])
+                .help("Afficher ou masquer la navigation")
+            BriocheLogo().frame(width: 36, height: 36).workspaceSurface(9).accessibilityHidden(true)
+            Text("StorageScope").font(.system(size: 17, weight: .bold)).fixedSize()
+            if !compactWindow {
+                Text("v" + AppIdentity.version).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
+                    .fixedSize()
+            }
+            Button { updates.activate() } label: {
+                if let version = updates.availableVersion, !updates.installing {
+                    Label("Mise à jour \(version)", systemImage: updates.symbol).fontWeight(.semibold)
+                } else { Image(systemName: updates.symbol) }
+            }
+            .buttonStyle(WorkspaceButton(plain: updates.availableVersion == nil, compact: true))
+            .foregroundStyle(.secondary).help(updates.status).accessibilityLabel(updates.status)
+            .disabled(updates.checking || updates.installing || (updates.availableVersion != nil && model.operationsAreBusy))
+            if updates.installing {
+                ProgressView(value: updates.progress).frame(width: 60)
+                if updates.canCancel { Button("Annuler") { updates.cancel() } }
             }
             Spacer(minLength: 0)
-            Label("Analyse locale", systemImage: "lock.shield")
-                .font(.caption).foregroundStyle(.secondary).padding(12)
-        }.padding(10).frame(width: 220).background(.regularMaterial)
+            if !updates.installing || !compactWindow {
+                volumeMenu
+            }
+            Button { model.prepareEmptyTrash() } label: {
+                if compactWindow { Image(systemName: "trash") }
+                else { Label(model.trashSummaryLabel, systemImage: "trash") }
+            }
+            .buttonStyle(WorkspaceButton()).accessibilityLabel(model.trashSummaryLabel)
+            .help(model.trashSummaryLabel + " · Consulter la Corbeille du compte actuel")
+            if model.isScanning {
+                Button("Arrêter", systemImage: "stop.fill") { model.stopScan() }
+                    .buttonStyle(WorkspaceButton(prominent: true))
+            } else {
+                Button("Analyser le disque", systemImage: "play.fill") { model.startScan() }
+                    .buttonStyle(WorkspaceButton(prominent: true))
+                    .keyboardShortcut("r", modifiers: .command)
+                    .disabled(model.selectedVolume == nil || model.operationsAreBusy)
+            }
+        }
+        .padding(.horizontal, 18).frame(height: 62).background(AppTheme.surface(colorScheme))
+    }
+
+    private var volumeMenu: some View {
+        Menu {
+            Picker("Volume", selection: Binding(
+                get: { model.selectedVolumeID },
+                set: { model.selectVolume(id: $0) }
+            )) {
+                ForEach(model.volumes) { Text($0.name).tag($0.id) }
+            }.pickerStyle(.inline)
+        } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "internaldrive").foregroundStyle(.secondary)
+                Text(model.selectedVolume?.name ?? "Choisir un disque").lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.down").font(.system(size: 10)).foregroundStyle(.secondary)
+            }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 11)
+                .frame(height: 34).contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden)
+        .frame(minWidth: 100, idealWidth: 170, maxWidth: compactWindow ? 160 : 210)
+        .workspaceSurface(8).disabled(model.operationsAreBusy && !model.isScanning)
+        .help(model.selectedVolume?.url.path ?? "Choisir un disque")
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 10) {
-                Button("Afficher ou masquer la navigation", systemImage: "sidebar.left") { sidebarVisible.toggle() }.labelStyle(.iconOnly)
-                BriocheLogo().frame(width: 40, height: 40).clipShape(RoundedRectangle(cornerRadius: 9)).accessibilityHidden(true)
-                Text(AppIdentity.title).font(.system(.title3, design: .rounded, weight: .bold)).lineLimit(1)
-                Button { updates.activate() } label: {
-                    if let version = updates.availableVersion, !updates.installing {
-                        Label("Mise à jour \(version)", systemImage: updates.symbol).fontWeight(.semibold)
-                    } else { Image(systemName: updates.symbol) }
-                }
-                    .help(updates.status).accessibilityLabel(updates.status)
-                    .disabled(updates.checking || updates.installing || (updates.availableVersion != nil && model.operationsAreBusy))
-                if updates.installing {
-                    ProgressView(value: updates.progress).frame(width: 70)
-                    if updates.canCancel { Button("Annuler") { updates.cancel() } }
-                }
-                Spacer()
-                Button { model.prepareEmptyTrash() } label: {
-                    Label(model.trashSummaryLabel, systemImage: "trash").lineLimit(1)
-                }.labelStyle(.titleAndIcon).controlSize(.small)
-                    .help("Corbeille du compte courant sur les stockages locaux · voir la taille et vider")
-            }.padding(.horizontal, 16).padding(.vertical, 8)
+            commandBar
+            Rectangle().fill(AppTheme.line(colorScheme)).frame(height: 1)
             if updates.showsOffer, let version = updates.availableVersion {
                 VStack(alignment: .leading, spacing: 8) {
                     Label("StorageScope \(version) est disponible", systemImage: "arrow.down.circle.fill")
@@ -85,11 +144,18 @@ struct ContentView: View {
                 .accessibilityElement(children: .contain).accessibilityIdentifier("available-update-banner")
             }
             HStack(spacing: 0) {
-                if sidebarVisible && !compactWindow { sidebarNavigation; Divider() }
+                if sidebarVisible && !compactWindow {
+                    sidebarNavigation
+                    Rectangle().fill(AppTheme.line(colorScheme)).frame(width: 1)
+                }
                 sectionContent.frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .overlay(alignment: .leading) {
-                if sidebarVisible && compactWindow { sidebarNavigation.shadow(radius: 8, x: 3) }
+                if sidebarVisible && compactWindow {
+                    Color.black.opacity(0.18).onTapGesture { sidebarVisible = false }.accessibilityHidden(true)
+                    sidebarNavigation.shadow(color: .black.opacity(0.12), radius: 8, x: 3)
+                        .onExitCommand { sidebarVisible = false }
+                }
             }
         }
         .background(WindowLayoutObserver { compact in
@@ -152,37 +218,23 @@ struct ContentView: View {
     }
 
     private var sectionContent: some View {
-            VStack(spacing: 0) {
-                HStack {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Rechercher dans cette section", text: $model.searchText).textFieldStyle(.roundedBorder)
-                    if !model.searchText.isEmpty || model.sizeFilter != .all || model.kindFilter != .all || model.categoryFilter != nil {
-                        Button("Effacer les filtres") { model.resetSectionFilters() }
-                    }
-                }.padding(.horizontal, 24).padding(.vertical, 12)
-                Group {
-                if model.sidebar == .volumes {
-                    VolumesView()
-                } else if model.sidebar == .explorer {
-                    if model.choosingExplorerStorage { ExplorerStorageChooser() }
-                    else {
-                        VStack(alignment: .leading) {
-                            HStack { Button("Changer de stockage", systemImage: "externaldrive") { model.showExplorerStorages() }.disabled(model.operationsAreBusy); Text(model.storageChoiceMessage).font(.caption).foregroundStyle(.secondary) }.padding(.horizontal)
-                            StorageExplorerView()
-                        }
-                    }
-                } else if model.sidebar == .applications {
-                    ApplicationsView()
-                } else if model.sidebar == .cleanup {
-                    EnhancedCleanupView()
-                } else if model.sidebar == .categories {
-                    EnhancedCategoriesView()
-                } else {
-                    StorageResultsView()
-                }
+        Group {
+            if model.sidebar == .volumes {
+                VolumesView()
+            } else if model.sidebar == .explorer {
+                if model.choosingExplorerStorage { ExplorerStorageChooser() }
+                else { StorageExplorerView() }
+            } else if model.sidebar == .applications {
+                ApplicationsView()
+            } else if model.sidebar == .cleanup {
+                EnhancedCleanupView()
+            } else if model.sidebar == .categories {
+                EnhancedCategoriesView()
+            } else {
+                StorageResultsView()
             }
-            }
-            .softTransition(model.sidebar?.rawValue ?? "", duration: MotionTokens.section, zoom: false)
+        }
+        .softTransition(model.sidebar?.rawValue ?? "", duration: MotionTokens.section, zoom: false)
     }
 
     private func openLocalFolder(_ name: String) {
@@ -193,13 +245,6 @@ struct ContentView: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItemGroup {
-            Picker("Volume", selection: Binding(
-                get: { model.selectedVolumeID },
-                set: { model.selectVolume(id: $0) }
-            )) {
-                ForEach(model.volumes) { Text($0.name).tag($0.id) }
-            }
-            .frame(width: 170)
             Label(model.indexFreshness.rawValue, systemImage: model.indexFreshness == .current ? "checkmark.circle.fill" : model.indexFreshness == .checking || model.indexFreshness == .updating ? "arrow.triangle.2.circlepath" : "exclamationmark.circle")
                 .labelStyle(.titleAndIcon).fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(model.indexFreshness == .current ? Color.green : Color.secondary)
@@ -218,15 +263,6 @@ struct ContentView: View {
                     }
                 }
             }
-
-            if model.isScanning {
-                Button("Arrêter", systemImage: "stop.fill") { model.stopScan() }
-                    .labelStyle(.titleAndIcon)
-            } else {
-                Button("Analyser le disque", systemImage: "play.fill") { model.startScan() }
-                    .labelStyle(.titleAndIcon)
-                    .keyboardShortcut("r", modifiers: .command)
-            }
         }
     }
 }
@@ -234,26 +270,39 @@ struct ContentView: View {
 private struct ExplorerStorageChooser: View {
     @EnvironmentObject private var model: AppModel
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Choisir un stockage").font(.title.bold())
-                Text(model.storageChoiceMessage).foregroundStyle(.secondary)
-                Button("Actualiser les stockages") { model.refreshVolumes() }
-                ForEach(model.volumes.filter(\.isLocal)) { volume in
-                    Button { model.openExplorerStorage(id: volume.id) } label: {
-                        HStack(spacing: 16) {
-                            Image(systemName: volume.isInternal ? "internaldrive.fill" : "externaldrive.fill").font(.largeTitle)
-                            VStack(alignment: .leading, spacing: 6) {
-                                Text(volume.name).font(.headline)
-                                Text(volume.url.path).font(.caption)
-                                Text(volume.statisticsAvailable ? "Capacité : \(ByteCountFormatter.storage.string(fromByteCount: volume.capacity)) · \(ByteCountFormatter.storage.string(fromByteCount: volume.available)) libres" : "Capacité et espace libre indisponibles")
-                            }
-                            Spacer(); Image(systemName: "chevron.right")
-                        }.padding(16).frame(maxWidth: .infinity, alignment: .leading)
-                    }.buttonStyle(.bordered).disabled(model.operationsAreBusy && !model.isScanning)
+        VStack(alignment: .leading, spacing: 16) {
+            HStack(spacing: 10) {
+                WorkspaceHeading(title: "Choisir un stockage", subtitle: model.storageChoiceMessage)
+                Button("Actualiser", systemImage: "arrow.clockwise") { model.refreshVolumes() }
+                    .buttonStyle(WorkspaceButton())
+            }
+            ScrollView {
+                LazyVStack(spacing: 12) {
+                    ForEach(model.volumes.filter(\.isLocal)) { volume in
+                        Button { model.openExplorerStorage(id: volume.id) } label: {
+                            HStack(spacing: 16) {
+                                Image(systemName: volume.isInternal ? "internaldrive" : "externaldrive")
+                                    .font(.system(size: 23)).foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 7) {
+                                    HStack {
+                                        Text(volume.name).font(.system(size: 15, weight: .semibold))
+                                        Text(volume.url.path).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                                    }
+                                    if volume.statisticsAvailable && volume.capacity > 0 {
+                                        CapacityBar(ratio: Double(volume.used) / Double(volume.capacity))
+                                        Text("\(ByteCountFormatter.storage.string(fromByteCount: volume.available)) libres sur \(ByteCountFormatter.storage.string(fromByteCount: volume.capacity))")
+                                            .font(.system(size: 12)).foregroundStyle(.secondary)
+                                    } else {
+                                        Text("Capacité et espace libre indisponibles").foregroundStyle(.secondary)
+                                    }
+                                }.frame(maxWidth: .infinity, alignment: .leading)
+                                Image(systemName: "chevron.right").foregroundStyle(.secondary)
+                            }.padding(18).workspaceSurface().contentShape(Rectangle())
+                        }.buttonStyle(.plain).disabled(model.operationsAreBusy && !model.isScanning)
+                    }
                 }
-            }.padding(20)
-        }
+            }
+        }.padding(22)
     }
 }
 
@@ -261,48 +310,64 @@ private struct StorageResultsView: View {
     @EnvironmentObject private var model: AppModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            Text("1. Analyser  →  2. Choisir  →  3. Vérifier  →  4. Nettoyer")
-                .font(.callout).foregroundStyle(.secondary).padding(12)
-            if let volume = model.selectedVolume {
-                VolumeCard(
-                    volume: volume,
-                    identified: model.snapshot?.progress.allocatedBytesDiscovered,
-                    isScanning: model.isScanning,
-                    recoverableTrashBytes: model.recoverableTrashBytes
-                )
+        VStack(alignment: .leading, spacing: 12) {
+            WorkspaceHeading(title: model.sidebar?.rawValue ?? "Vue d’ensemble", subtitle: volumeSummary,
+                             search: model.snapshot == nil ? nil : "Rechercher un élément")
+            if model.isScanning {
+                ScanProgressView(status: model.scanStatus).padding(.top, 12).workspaceSurface()
+            } else if model.sidebar == .overview, let volume = model.selectedVolume {
+                VStack(spacing: 0) {
+                    VolumeCard(
+                        volume: volume,
+                        identified: model.snapshot?.progress.allocatedBytesDiscovered,
+                        recoverableTrashBytes: model.recoverableTrashBytes
+                    )
+                    if let report = model.displayedCategoryReport, !report.summaries.isEmpty {
+                        Divider().padding(.horizontal, 16)
+                        CategoryOverview(report: report)
+                    }
+                }.workspaceSurface()
             }
-            if model.sidebar == .overview { CategoryOverview() }
-            if model.isScanning { ScanProgressView(status: model.scanStatus) }
             if let snapshot = model.snapshot {
                 if snapshot.progress.permissionErrors > 0 {
                     PermissionBanner(snapshot: snapshot) { model.showingAccessIssues = true }
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
                 }
                 breadcrumb(snapshot: snapshot)
-                filters
+                HStack {
+                    ResultFilters(showsCategory: true)
+                    Spacer(minLength: 0)
+                    if model.sidebar == .overview, model.displayedCategoryReport != nil {
+                        Button("Toutes les catégories") { model.sidebar = .categories }.buttonStyle(.link)
+                    }
+                }
                 HStack(spacing: 0) {
                     ItemTable(items: model.visibleItems)
                     if let selected = model.selectedItems.first, model.selectedItems.count == 1 {
                         Divider()
-                        ItemDetailView(item: selected)
-                            .frame(width: 270)
+                        ItemDetailView(item: selected).frame(width: 248)
                     }
-                }
+                }.workspaceSurface()
                 selectionBar
             } else if model.isScanning {
                 ContentUnavailableView("Préparation de l’index…", systemImage: "externaldrive.badge.timemachine", description: Text("Les premiers résultats apparaîtront après environ 1 000 éléments."))
             } else {
                 ContentUnavailableView {
-                    Label("Trouvez ce qui prend de la place", systemImage: "internaldrive")
+                    Label("Repérez les fichiers volumineux", systemImage: "internaldrive")
                 } description: {
-                    Text("Analyse locale du système de fichiers, fondée sur l’espace réellement alloué.")
+                    Text("L’analyse mesure l’espace occupé par vos fichiers sur ce disque. Elle reste sur cet appareil.")
                 } actions: {
-                    Button("Analyser le Mac") { model.startScan() }
-                        .buttonStyle(.borderedProminent)
-                        .controlSize(.large)
-                }
+                    Button("Analyser le disque") { model.startScan() }.buttonStyle(WorkspaceButton(prominent: true))
+                        .disabled(model.selectedVolume == nil || model.operationsAreBusy)
+                }.workspaceSurface()
             }
-        }
+        }.padding(.horizontal, 22).padding(.top, 21).padding(.bottom, 16)
+    }
+
+    private var volumeSummary: String {
+        guard let volume = model.selectedVolume else { return "Choisissez un disque" }
+        guard volume.statisticsAvailable else { return volume.name }
+        return "\(volume.name) · \(ByteCountFormatter.storage.string(fromByteCount: volume.available)) libres sur \(ByteCountFormatter.storage.string(fromByteCount: volume.capacity))"
     }
 
     @ViewBuilder private func breadcrumb(snapshot: ScanSnapshot) -> some View {
@@ -332,17 +397,6 @@ private struct StorageResultsView: View {
         return Array(all.dropFirst(min(rootParts.count, all.count)))
     }
 
-    private var filters: some View {
-        VStack(alignment: .leading) {
-            ResultFilters()
-            Picker("Catégorie", selection: $model.categoryFilter) {
-                Text("Toutes catégories").tag(ItemCategory?.none)
-                ForEach(ItemCategory.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
-            }.labelsHidden().frame(width: 180)
-        }
-        .padding(.horizontal, 16).padding(.vertical, 8)
-    }
-
     @ViewBuilder private var selectionBar: some View {
         if !model.selectedItems.isEmpty {
             HStack {
@@ -359,36 +413,35 @@ private struct StorageResultsView: View {
 private struct VolumeCard: View {
     let volume: StorageVolume
     var identified: Int64? = nil
-    var isScanning = false
     var recoverableTrashBytes: Int64 = 0
-    var ratio: Double { volume.capacity > 0 ? Double(volume.used) / Double(volume.capacity) : 0 }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
             HStack {
-                Label(volume.name, systemImage: "internaldrive.fill").font(.title2.bold())
+                Label(volume.name, systemImage: "internaldrive").font(.system(size: 15, weight: .semibold))
                 Spacer()
-                Text("\(ByteCountFormatter.storage.string(fromByteCount: volume.used)) utilisés sur \(ByteCountFormatter.storage.string(fromByteCount: volume.capacity))")
-                    .foregroundStyle(.secondary)
-            }
-            ProgressView(value: ratio).tint(ratio > 0.9 ? .orange : .accentColor)
-            Text("\(ByteCountFormatter.storage.string(fromByteCount: volume.available)) disponibles")
-                .font(.caption).foregroundStyle(.secondary)
-            if recoverableTrashBytes > 0 {
-                Label("\(ByteCountFormatter.storage.string(fromByteCount: recoverableTrashBytes)) récupérables après vidage de la Corbeille", systemImage: "trash")
-                    .font(.caption).foregroundStyle(.orange)
-            }
-            if let identified {
-                HStack {
-                    Text("Fichiers identifiés : \(ByteCountFormatter.storage.string(fromByteCount: identified))")
-                    Spacer()
-                    Text("\(isScanning ? "Pas encore identifié" : "Non attribué / système / snapshots") : \(ByteCountFormatter.storage.string(fromByteCount: max(0, volume.used - identified)))")
+                if volume.statisticsAvailable {
+                    Text("\(ByteCountFormatter.storage.string(fromByteCount: volume.used)) utilisés sur \(ByteCountFormatter.storage.string(fromByteCount: volume.capacity))")
+                        .foregroundStyle(.secondary).monospacedDigit()
                 }
-                .font(.caption).foregroundStyle(.secondary)
             }
-        }
-        .padding(16).background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 14))
-        .padding(16)
+            if volume.statisticsAvailable && volume.capacity > 0 {
+                CapacityBar(ratio: Double(volume.used) / Double(volume.capacity), height: 8)
+            }
+            HStack {
+                if let identified, volume.statisticsAvailable {
+                    Text("Système et espace non attribué · \(ByteCountFormatter.storage.string(fromByteCount: max(0, volume.used - identified)))")
+                        .help("Comprend les snapshots et les zones inaccessibles")
+                } else {
+                    Text(volume.statisticsAvailable ? "\(ByteCountFormatter.storage.string(fromByteCount: volume.available)) libres" : "Capacité indisponible")
+                }
+                Spacer()
+                if recoverableTrashBytes > 0 {
+                    Label("\(ByteCountFormatter.storage.string(fromByteCount: recoverableTrashBytes)) dans la Corbeille", systemImage: "trash")
+                        .help("Espace récupérable après vidage de la Corbeille")
+                }
+            }.font(.system(size: 12)).foregroundStyle(.secondary)
+        }.padding(.horizontal, 16).padding(.vertical, 13)
     }
 }
 
@@ -412,7 +465,7 @@ struct ScanProgressView: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 } else {
                     ProgressView().progressViewStyle(.linear)
-                    Text("Première analyse : total inconnu, barre d’activité sans pourcentage artificiel")
+                    Text("Première analyse · le nombre total de fichiers est encore inconnu")
                         .font(.caption2).foregroundStyle(.secondary)
                 }
                 HStack(spacing: 14) {
@@ -440,9 +493,9 @@ private struct PermissionBanner: View {
             Image(systemName: privacyCount > 0 ? "lock.trianglebadge.exclamationmark.fill" : "checkmark.shield.fill")
                 .foregroundStyle(privacyCount > 0 ? .orange : .secondary)
             if privacyCount > 0 {
-                Text("\(privacyCount) zone(s) de données utilisateur restent inaccessibles. Vérifie les détails.")
+                Text("Zones inaccessibles dans vos données · \(privacyCount)")
             } else {
-                Text("\(snapshot.progress.permissionErrors) zone(s) protégée(s) par macOS ont été ignorées — cela peut être normal même avec l’accès complet.")
+                Text("Zones protégées par macOS et ignorées · \(snapshot.progress.permissionErrors)")
             }
             Spacer()
             Button("Voir les détails", action: showDetails)
@@ -560,7 +613,7 @@ private struct VolumesView: View {
         ScrollView {
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 330))], spacing: 14) {
                 ForEach(model.volumes) { volume in
-                    VolumeCard(volume: volume)
+                    VolumeCard(volume: volume).workspaceSurface()
                         .contentShape(Rectangle())
                         .onTapGesture { model.selectVolume(id: volume.id) }
                         .overlay(alignment: .topTrailing) {

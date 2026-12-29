@@ -7,10 +7,20 @@ enum MotionTokens {
 }
 
 enum AppTheme {
-    static let accent = Color(red: 0.76, green: 0.18, blue: 0.43)
-    static func canvas(_ scheme: ColorScheme) -> Color {
-        scheme == .dark ? Color(red: 0.10, green: 0.11, blue: 0.14) : Color(red: 0.965, green: 0.970, blue: 0.985)
+    // Shared sRGB values with the Windows palette. Keep system labels and
+    // native focus rings so increased contrast and keyboard focus are honoured.
+    static func color(_ rgb: Int) -> Color {
+        Color(.sRGB, red: Double(rgb >> 16) / 255, green: Double((rgb >> 8) & 255) / 255,
+              blue: Double(rgb & 255) / 255, opacity: 1)
     }
+    static let accent = color(0xB42261)
+    static func emphasis(_ scheme: ColorScheme) -> Color { scheme == .dark ? color(0xFF96C2) : color(0xA41854) }
+    static func canvas(_ scheme: ColorScheme) -> Color { scheme == .dark ? color(0x16181F) : color(0xF5F6FA) }
+    static func surface(_ scheme: ColorScheme) -> Color { scheme == .dark ? color(0x20232C) : .white }
+    static func sidebar(_ scheme: ColorScheme) -> Color { scheme == .dark ? color(0x1C1F27) : color(0xF0F2F7) }
+    static func line(_ scheme: ColorScheme) -> Color { scheme == .dark ? color(0x383D49) : color(0xDFE3EB) }
+    static func selection(_ scheme: ColorScheme) -> Color { scheme == .dark ? color(0x4C263B) : color(0xFBE5EF) }
+    static func track(_ scheme: ColorScheme) -> Color { scheme == .dark ? color(0x3B404E) : color(0xE5E8F0) }
 }
 
 private struct SoftTransition: ViewModifier {

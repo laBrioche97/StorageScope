@@ -128,9 +128,58 @@ enum NativeInterfaceValidation {
             guard let data = bitmap.representation(using: .png, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
             try data.write(to: destination.appendingPathComponent("macos-epic-guide-\(modern ? "new" : "classic").png"))
         }
+        try await renderWorkspace(to: destination)
         try await renderGuidedCleanup(to: destination)
         precondition(!guide.started && !guide.finished, "Rendering the guide must not launch an uninstaller")
         print("PASS native macOS bubble rendering at 100/200%, light/dark, cached icons, storage roots, guided cleanup and both offline Epic guide presentations")
+    }
+
+    /// Comparable, deterministic desktop views with no dependency on the runner's storage.
+    private static func renderWorkspace(to destination: URL) async throws {
+        let model = AppModel()
+        let unit: Int64 = 1_000_000_000
+        let volume = StorageVolume(id: "example", url: URL(fileURLWithPath: "/Volumes/Exemple"), name: "Disque local",
+                                   capacity: 512 * unit, available: 164 * unit, isLocal: true, isInternal: true)
+        model.volumes = [volume]; model.selectedVolumeID = volume.id
+        model.applicationProtectionFilter = 2; model.sizeFilter = .gb1; model.searchText = "filtre"
+        model.resetSectionFilters()
+        precondition(model.applicationProtectionFilter == 0 && model.sizeFilter == .all && model.searchText.isEmpty)
+        let groups: [(ItemCategory, String, Int64)] = [
+            (.video, "Montage final.mov", 90), (.application, "Création.app", 60), (.document, "Catalogue.pdf", 42),
+            (.image, "Panorama.tiff", 35), (.archive, "Projets.zip", 24), (.audio, "Session.wav", 16),
+            (.development, "Module.swift", 12), (.applicationData, "Bibliothèque.db", 9), (.other, "Export.dat", 5)
+        ]
+        let summaries = groups.map { category, name, amount -> CategorySummary in
+            let bytes = amount * unit
+            let file = FileSystemItem(url: volume.url.appendingPathComponent(name), logicalSize: bytes / 4,
+                                      allocatedSize: bytes / 4, isDirectory: false, category: category, sizeIsKnown: true)
+            return CategorySummary(category: category, logicalBytes: bytes, allocatedBytes: bytes, fileCount: 150,
+                                   topContributors: [file])
+        }
+        let report = CategoryReport(summaries: summaries, isComplete: true)
+        model.snapshot = ScanSnapshot(root: volume.url, progress: ScanProgress(filesScanned: 1_350, allocatedBytesDiscovered: report.identifiedAllocatedBytes),
+            topFiles: summaries.flatMap(\.topContributors), topDirectories: [], directoryContents: [:], issues: [],
+            completedAt: Date(), volumeID: volume.id, categoryReport: report)
+        let names = ["Création", "Musique", "Plans", "Notes", "Photos", "Calendrier", "Aperçu", "StorageScope"]
+        let applications = names.enumerated().map { index, name in
+            InstalledApplication(bundleURL: volume.url.appendingPathComponent("Applications/\(name).app"),
+                bundleIdentifier: "com.example.app\(index)", displayName: name, version: "1.\(index)",
+                allocatedBytesUpperBound: 0)
+        }
+        model.inventory.applications = applications; model.inventory.applicationsLargest = applications
+        for (index, app) in applications.enumerated() {
+            model.inventory.sizes[app.id] = InstallationSize(bytes: Int64(8 - index) * unit, state: index == 2 ? .partial : .measured)
+        }
+        for (section, file) in [(SidebarSection.applications, "apps"), (.overview, "overview"), (.categories, "categories"), (.explorer, "drives")] {
+            model.sidebar = section
+            if section == .explorer { model.showExplorerStorages() }
+            for (width, height, dark) in [(1120.0, 800.0, false), (1120.0, 800.0, true), (740.0, 560.0, false)] {
+                let view = ContentView().environmentObject(model).environmentObject(SoftwareUpdates())
+                    .environment(\.colorScheme, dark ? .dark : .light)
+                let name = "macos-\(file)-\(Int(width))-\(dark ? "dark" : "light").png"
+                try await render(view, width: width, height: height, dark: dark, to: destination.appendingPathComponent(name))
+            }
+        }
     }
 
     /// Invented folders only: the page is drawn, nothing is read, planned or moved.

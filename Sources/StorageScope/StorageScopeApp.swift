@@ -43,6 +43,8 @@ struct StorageScopeApp: App {
                     }
                 }
         }
+        .windowToolbarStyle(.unifiedCompact)
+        .defaultSize(width: 1180, height: 788)
         .commands {
             CommandGroup(after: .appInfo) {
                 Button("Rechercher des mises à jour…") { updates.check() }

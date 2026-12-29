@@ -52,7 +52,7 @@ struct GuidedCleanupPanel: View {
     @ViewBuilder private func findings(_ report: GuidedCleanupReport) -> some View {
         let matching = report.findings.filter { matches($0) }
         VStack(alignment: .leading, spacing: 4) {
-            Text("Ce que vous pouvez récupérer").font(.title2.bold())
+            Text("Ce que vous pouvez récupérer").font(.system(size: 18, weight: .bold))
             Text(report.findings.isEmpty ? "Aucun gros élément à trier en dehors des caches ci-dessous."
                 : "Jusqu’à \(size(report.selectableBytes)) à cocher ci-dessous. Rien n’est coché d’avance : ouvrez « Détails » pour savoir ce que vous perdriez.")
                 .font(.callout).foregroundStyle(.secondary)
@@ -85,9 +85,8 @@ private struct StorageMapPanel: View {
     @State private var opened: StorageMapGroup?
 
     var body: some View {
-        GroupBox {
-            VStack(alignment: .leading, spacing: 4) {
-                Text("Ce qui remplit votre Mac").font(.title2.bold())
+        VStack(alignment: .leading, spacing: 4) {
+                Text("Ce qui remplit votre disque").font(.system(size: 18, weight: .bold))
                 Text("\(size(map.used)) occupés sur \(size(map.capacity)). Cliquez sur une ligne pour voir ses plus gros dossiers.")
                     .font(.callout).foregroundStyle(.secondary).padding(.bottom, 6)
                 ForEach(map.entries) { entry in
@@ -96,8 +95,7 @@ private struct StorageMapPanel: View {
                         withAnimation(MotionTokens.enabled ? .snappy : nil) { opened = opened == entry.group ? nil : entry.group }
                     }
                 }
-            }.padding(6).frame(maxWidth: .infinity, alignment: .leading)
-        }
+        }.padding(16).frame(maxWidth: .infinity, alignment: .leading).workspaceSurface()
     }
 }
 
@@ -120,16 +118,8 @@ private struct StorageMapRow: View {
                             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                                 .rotationEffect(.degrees(isOpen ? 90 : 0)).opacity(entry.parts.isEmpty ? 0 : 1)
                         }
-                        // One hue: the bar only shows how much, the name says what.
-                        GeometryReader { area in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(.quaternary)
-                                UnevenRoundedRectangle(topLeadingRadius: 3, bottomLeadingRadius: 3, bottomTrailingRadius: 4, topTrailingRadius: 4)
-                                    .fill(entry.group == .unmeasured ? AnyShapeStyle(.secondary) : AnyShapeStyle(AppTheme.accent))
-                                    .frame(width: max(3, area.size.width * min(1, share)))
-                            }
-                        }.frame(height: 6)
-                        Text(entry.group.explanation).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        CapacityBar(ratio: share, tint: entry.group == .unmeasured ? Color.secondary : nil)
+                        Text(entry.group.explanation).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
                 }.padding(.vertical, 7).contentShape(Rectangle())
             }

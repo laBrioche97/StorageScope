@@ -9,16 +9,11 @@ struct FolderBubblesView: View {
         let _ = explorerState.currentDirectory
         GeometryReader { proxy in
             VStack(alignment: .leading, spacing: 8) {
-                Text(model.bubbleMessage).font(.callout).foregroundStyle(.secondary)
+                Text(model.bubbleMessage).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2).help(model.bubbleMessage)
                 if model.isScanning {
                     HStack { ProgressView().controlSize(.small); Text("Analyse du disque en cours — tailles partielles"); Button("Annuler") { model.cancelExplorerLoading() } }
                 }
-                HStack {
-                    Text("\(model.explorerVisibleItems.count) éléments affichés").font(.caption)
-                    Spacer()
-                    Button("Dossier parent", systemImage: "arrow.up") { goUp() }
-                }
-                if proxy.size.width >= 720 {
+                if proxy.size.width >= 630 {
                     HSplitView {
                         ExplorerListTable(items: model.explorerVisibleItems).disabled(model.explorerPendingDirectory != nil).frame(minWidth: 270, idealWidth: 320)
                         FolderBubbleDiagram().frame(minWidth: 280)
@@ -33,12 +28,6 @@ struct FolderBubblesView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(12)
         }.onAppear { model.ensureBubbleAnalysis() }
-    }
-    private func goUp() {
-        guard let current = model.currentDirectory, let root = model.selectedVolume?.url,
-              current.standardizedFileURL.path != root.standardizedFileURL.path else { return }
-        model.navigationBack = true; model.navigationAnchor = .center
-        model.loadExplorerDirectory((model.explorerPendingDirectory ?? current).deletingLastPathComponent())
     }
 }
 
@@ -89,13 +78,19 @@ private struct FolderBubbleDrawing: View {
             for node in nodes {
                 let rect = BubbleGeometry.rect(node, size: size)
                 let path = Path(ellipseIn: rect.insetBy(dx: 1, dy: 1))
-                let color: Color = node.isAggregate ? .gray : node.isDirectory ? AppTheme.accent : .indigo
-                context.fill(path, with: .linearGradient(Gradient(colors: [color, color.opacity(0.85)]), startPoint: CGPoint(x: rect.minX, y: rect.minY), endPoint: CGPoint(x: rect.maxX, y: rect.maxY)))
+                let color: Color = node.isAggregate ? Color(red: 0.34, green: 0.38, blue: 0.46) : node.isDirectory ? AppTheme.accent : Color(red: 0.31, green: 0.32, blue: 0.73)
+                context.fill(path, with: .linearGradient(Gradient(colors: [color.opacity(0.93), color]), startPoint: CGPoint(x: rect.minX, y: rect.minY), endPoint: CGPoint(x: rect.maxX, y: rect.maxY)))
                 let matched = model.explorerHoveredID == node.path || model.selectedIDs.contains(node.path) || !model.searchText.isEmpty && node.name.localizedCaseInsensitiveContains(model.searchText)
-                context.stroke(path, with: .color(Color.primary.opacity(differentiateWithoutColor || matched ? 1 : 0.4)), lineWidth: matched ? 3 : 1)
+                context.stroke(path, with: .color(Color.primary.opacity(differentiateWithoutColor || matched ? 1 : 0.12)), lineWidth: matched ? 3 : 1)
                 if rect.width >= 70 {
-                    let text = Text(node.name + "\n" + ByteCountFormatter.storage.string(fromByteCount: node.bytes)).font(.system(size: min(14, max(12, rect.width / 10)))).foregroundColor(.white)
-                    context.draw(context.resolve(text), in: rect.insetBy(dx: rect.width * 0.18, dy: rect.height * 0.30))
+                    let size = min(15, max(11, rect.width / 10))
+                    let limit = max(4, Int(rect.width * 0.72 / (size * 0.62)))
+                    let shortName = node.name.count > limit ? String(node.name.prefix(limit - 1)) + "…" : node.name
+                    let name = Text(shortName).font(.system(size: size, weight: .semibold)).foregroundColor(.white)
+                    let amount = Text(ByteCountFormatter.storage.string(fromByteCount: node.bytes))
+                        .font(.system(size: max(10, size - 1))).foregroundColor(.white)
+                    context.draw(context.resolve(name), at: CGPoint(x: rect.midX, y: rect.midY - size * 0.65))
+                    context.draw(context.resolve(amount), at: CGPoint(x: rect.midX, y: rect.midY + size * 0.7))
                 }
             }
         }.accessibilityHidden(true)

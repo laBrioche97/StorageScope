@@ -64,29 +64,28 @@ struct EnhancedCleanupView: View {
             .task { model.calculateCleanup() }
     }
 
-    private func reportView(_ report: CleanupReport?) -> some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .firstTextBaseline) {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text("Nettoyage conseillé").font(.largeTitle.bold())
-                        if let volume = model.selectedVolume, volume.statisticsAvailable {
-                            Text("\(size(volume.available)) libres sur \(size(volume.capacity))")
-                                .font(.title3).foregroundStyle(.secondary)
-                        }
-                    }
-                    Spacer()
-                    Button("Recalculer", systemImage: "arrow.clockwise") { model.calculateCleanup() }
-                        .buttonStyle(.borderedProminent).disabled(model.operationsAreBusy)
-                }
-                ResultFilters()
-                GuidedCleanupPanel()
-                if let report { recognizedItems(report) }
+    private var cleanupSummary: String {
+        guard let volume = model.selectedVolume, volume.statisticsAvailable else { return "Choisissez les éléments à examiner" }
+        return "\(size(volume.available)) libres sur \(size(volume.capacity))"
+    }
 
-                DuplicateAnalysisPanel()
+    private func reportView(_ report: CleanupReport?) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 9) {
+                WorkspaceHeading(title: "Nettoyage conseillé", subtitle: cleanupSummary, search: "Rechercher un élément")
+                Button("Recalculer", systemImage: "arrow.clockwise") { model.calculateCleanup() }
+                    .labelStyle(.iconOnly).buttonStyle(WorkspaceButton()).disabled(model.operationsAreBusy)
+                    .help("Recalculer les éléments à nettoyer")
             }
-            .padding(24)
-        }
+            ResultFilters()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    GuidedCleanupPanel()
+                    if let report { recognizedItems(report) }
+                    DuplicateAnalysisPanel()
+                }.padding(.trailing, 3).padding(.bottom, 14)
+            }
+        }.padding(.horizontal, 22).padding(.top, 21)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             let recognized = model.recognizedSelection
             let selection = GuidedCleanupReport.withoutNested(guided.selectedFindings + recognized)
@@ -99,8 +98,8 @@ struct EnhancedCleanupView: View {
                 }
                 Spacer()
                 Button("Vérifier et supprimer…") { guided.review(adding: recognized) }
-                    .buttonStyle(.borderedProminent).disabled(selection.isEmpty || model.operationsAreBusy)
-            }.padding(16).background(.bar)
+                    .buttonStyle(WorkspaceButton(prominent: true)).disabled(selection.isEmpty || model.operationsAreBusy)
+            }.padding(.horizontal, 22).padding(.vertical, 14)
         }
     }
 

@@ -27,7 +27,7 @@ struct StorageExplorerView: View {
         let _ = explorerState.currentDirectory
         VStack(spacing: 0) {
             explorerHeader
-            Divider()
+            Group {
             if model.explorerShowsGraph {
                 FolderBubblesView()
             } else if model.explorerIsLoading && model.explorerItems.isEmpty {
@@ -40,8 +40,10 @@ struct StorageExplorerView: View {
             } else {
                 ExplorerListTable(items: model.explorerVisibleItems).disabled(model.explorerPendingDirectory != nil)
             }
+            }
+            .workspaceSurface()
             explorerSelectionBar
-        }
+        }.padding(.horizontal, 22).padding(.bottom, 16)
         .background(ExplorerGestureCapture(model: model))
         .softTransition(model.navigationRevision.uuidString, duration: MotionTokens.navigation, back: model.navigationBack, anchor: model.navigationAnchor, zoom: false)
         .overlay(alignment: .topTrailing) {
@@ -67,9 +69,26 @@ struct StorageExplorerView: View {
 
     private var explorerHeader: some View {
         VStack(spacing: 10) {
-            HStack(spacing: 6) {
+            HStack(spacing: 8) {
+                WorkspaceHeading(title: "Explorateur", subtitle: explorerSummary, search: "Rechercher un fichier")
+                Button("Changer de stockage", systemImage: "externaldrive") { model.showExplorerStorages() }
+                    .labelStyle(.iconOnly).buttonStyle(WorkspaceButton()).disabled(model.operationsAreBusy)
+                    .help("Changer de stockage")
+                Button("Recharger", systemImage: "arrow.clockwise") {
+                    if model.explorerCategoryContext != nil { model.refreshCategoryExplorer() }
+                    else { model.refreshExplorerView() }
+                }.labelStyle(.iconOnly).buttonStyle(WorkspaceButton()).help("Recharger")
+            }
+            HStack(spacing: 7) {
                 Button("Précédent", systemImage: "chevron.left") { model.browseHistory(-1) }.labelStyle(.iconOnly).disabled(!model.canBrowseBack)
                 Button("Suivant", systemImage: "chevron.right") { model.browseHistory(1) }.labelStyle(.iconOnly).disabled(!model.canBrowseForward)
+                Button("Dossier parent", systemImage: "arrow.up") {
+                    guard let current = model.currentDirectory else { return }
+                    model.navigationBack = true; model.navigationAnchor = .center
+                    model.loadExplorerDirectory((model.explorerPendingDirectory ?? current).deletingLastPathComponent())
+                }
+                .labelStyle(.iconOnly).disabled(model.currentDirectory == nil || model.currentDirectory?.standardizedFileURL == model.selectedVolume?.url.standardizedFileURL)
+                .help("Dossier parent")
                 ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) {
                 if let volume = model.selectedVolume {
                     Button {
@@ -97,57 +116,30 @@ struct StorageExplorerView: View {
                     }
                 }
                 } }.frame(maxWidth: .infinity, alignment: .leading)
-                if model.isScanning {
-                    Label("Analyse en cours", systemImage: "waveform.path.ecg")
-                        .font(.caption.bold()).foregroundStyle(.orange)
-                }
                 Picker("Affichage", selection: $model.explorerDisplayMode) {
                     ForEach(ExplorerDisplayMode.allCases) { mode in
                         Label(mode.rawValue, systemImage: mode == .bubbles ? "circle.hexagongrid.fill" : "list.bullet").tag(mode)
                     }
                 }
-                .pickerStyle(.segmented).frame(width: 245)
-                Button("Recharger", systemImage: "arrow.clockwise") {
-                    if model.explorerCategoryContext != nil {
-                        model.refreshCategoryExplorer()
-                    } else {
-                        model.refreshExplorerView()
-                    }
-                }
-            }
-
-            if true {
-            ResultFilters()
+                .labelsHidden().pickerStyle(.segmented).frame(width: 211)
+            }.buttonStyle(WorkspaceButton(compact: true))
             HStack {
-                if let context = model.explorerCategoryContext {
-                    Text("\(context.knownItemCount.formatted()) principaux fichiers affichés sur \(context.totalFileCount.formatted()) classés")
-                        .font(.callout)
+                ResultFilters(showsCategory: model.explorerCategoryContext == nil)
+                Spacer(minLength: 0)
+                if model.explorerCategoryContext != nil {
                     Button("Explorer la racine filtrée") { model.exploreCategoryAtRoot() }
                         .buttonStyle(.link)
-                } else {
-                    Picker("Catégorie", selection: $model.categoryFilter) {
-                        Text("Toutes catégories").tag(ItemCategory?.none)
-                        ForEach(ItemCategory.allCases, id: \.self) { Text($0.rawValue).tag(Optional($0)) }
-                    }
-                    .labelsHidden().frame(width: 210)
                 }
-                Spacer()
-                Text("\(model.explorerVisibleItems.count.formatted()) éléments · \(ByteCountFormatter.storage.string(fromByteCount: model.explorerVisibleItems.reduce(0) { $0 + $1.allocatedSize }))")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-
             }
             if let context = model.explorerCategoryContext {
                 HStack(spacing: 10) {
                     Image(systemName: context.reportIsComplete ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(context.reportIsComplete ? .green : .orange)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(context.reportIsComplete
-                             ? "Principaux contributeurs connus dans tout le volume"
-                             : "Aperçu provisoire — l’analyse ou le rapport n’est pas complet")
-                            .font(.caption.bold())
-                        Text("Cette liste réunit les principaux fichiers conservés par le rapport et le Top global, pas seulement les enfants de la racine.")
-                            .font(.caption2).foregroundStyle(.secondary)
+                        Text(context.reportIsComplete ? "Principaux fichiers du volume" : "Analyse partielle du volume")
+                            .font(.system(size: 12, weight: .semibold))
+                        Text("\(context.knownItemCount.formatted()) fichiers connus sur \(context.totalFileCount.formatted()) classés")
+                            .font(.system(size: 12)).foregroundStyle(.secondary)
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
@@ -161,7 +153,14 @@ struct StorageExplorerView: View {
                 .background((context.reportIsComplete ? Color.green : Color.orange).opacity(0.08), in: RoundedRectangle(cornerRadius: 10))
             }
         }
-        .padding(.horizontal, 18).padding(.vertical, 12)
+        .padding(.top, 18).padding(.bottom, 12)
+    }
+
+    private var explorerSummary: String {
+        let items = model.explorerVisibleItems
+        let size = ByteCountFormatter.storage.string(fromByteCount: items.reduce(0) { $0 + $1.allocatedSize })
+        let count = items.count == 1 ? "1 élément" : "\(items.count.formatted()) éléments"
+        return count + " · " + size + (model.isScanning ? " · Analyse en cours" : "")
     }
 
     private var tileGrid: some View {

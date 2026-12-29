@@ -20,12 +20,12 @@ enum SidebarSection: String, CaseIterable, Identifiable {
     var icon: String {
         switch self {
         case .overview: "chart.bar.xaxis"
-        case .explorer: "square.grid.3x3.fill"
+        case .explorer: "folder"
         case .largestFiles: "doc.fill"
         case .largestFolders: "folder.fill"
-        case .categories: "square.grid.2x2.fill"
+        case .categories: "chart.pie"
         case .cleanup: "sparkles"
-        case .applications: "app.dashed"
+        case .applications: "square.grid.2x2"
         case .volumes: "internaldrive.fill"
         case .lastScan: "clock.arrow.circlepath"
         }
@@ -1624,6 +1624,7 @@ extension AppModel {
 
     func resetSectionFilters() {
         searchText = ""; sizeFilter = .all; categoryFilter = nil; kindFilter = .all; sort = .allocated
+        if sidebar == .applications { applicationProtectionFilter = 0 }
     }
 
     var selectedCleanupItems: [FileSystemItem] {
