@@ -33,6 +33,7 @@ previous_build = str(int(build) - 1)
 # rather than only changing the candidate's version metadata.
 previous_app = root / 'published-previous' / 'StorageScope.app'
 previous_release = {
+    '3.8.0': ('3.7.2', 'StorageScope-arm64.zip', 'eccdf2997553ad01b807bf196626bb7a37f6320fe0a2017bac3f6003dd56c531'),
     '3.7.2': ('3.7.1', 'StorageScope-arm64.zip', '447408c769d5eb36f9147b158abb523abc6d8250e3370e392e3295c40f295637'),
     '3.7.1': ('3.7.0', 'StorageScope-arm64.zip', '8554d83ba42f7f046388dff332396beda53727fb789ceaeec0bf3dc1f69304e0'),
     '3.7.0': ('3.6.1', 'StorageScope-arm64.zip', '80a9a9d7db76b317c33ddb508a145ccc966eb8cf4dbb38665761231c6859a7cf'),
