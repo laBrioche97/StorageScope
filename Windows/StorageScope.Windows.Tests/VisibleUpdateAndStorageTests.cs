@@ -118,8 +118,11 @@ internal static class VisibleUpdateAndStorageTests
             });
             test("choosing the already selected storage reopens its exact root and resets filters but keeps mode", () => {
                 Pump(Invoke("OpenStorageRootAsync", first)); Pump(Invoke("BrowseAsync", Path.Combine(a, "Child"), true));
+                var empty = (Border)window.FindName("EmptyExplorer");
+                Require(empty.IsVisible && Grid.GetColumnSpan(empty) == 2);
                 ((TextBox)window.FindName("ListSearch")).Text = "hidden";
                 Pump(Invoke("OpenStorageRootAsync", first)); Require((string?)Get("_currentDirectory") == a);
+                Require(!empty.IsVisible);
                 Require(((TextBox)window.FindName("ListSearch")).Text == "" && (bool)Get("_bubbleMode")!);
                 Require(((List<string>)Get("_browseHistory")!).Count == 1 && chooser.Visibility == Visibility.Collapsed);
             });

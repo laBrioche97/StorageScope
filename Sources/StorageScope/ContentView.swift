@@ -310,7 +310,7 @@ private struct StorageResultsView: View {
 
     var body: some View {
         GeometryReader { area in
-            results(inlineDetails: area.size.width >= 838 && area.size.height >= 585)
+            results(inlineDetails: area.size.width >= 838 && area.size.height >= 585, height: area.size.height)
         }
         .sheet(item: $detailedItem) { item in
             VStack(spacing: 0) {
@@ -323,21 +323,25 @@ private struct StorageResultsView: View {
         }
     }
 
-    private func results(inlineDetails: Bool) -> some View {
+    private func results(inlineDetails: Bool, height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             WorkspaceHeading(title: model.sidebar?.rawValue ?? "Vue d’ensemble", subtitle: volumeSummary,
                              search: model.snapshot == nil ? nil : "Rechercher un élément")
             if model.isScanning {
                 ScanProgressView(status: model.scanStatus).padding(.top, 12).workspaceSurface()
-            } else if model.sidebar == .overview, let volume = model.selectedVolume {
+            } else if model.sidebar == .overview, let volume = model.selectedVolume, model.snapshot == nil || height >= 420 {
+                let report = model.displayedCategoryReport
+                let condensed = report?.summaries.isEmpty == false && height < 585
                 VStack(spacing: 0) {
-                    VolumeCard(
-                        volume: volume,
-                        progress: model.snapshot?.progress,
-                        recoverableTrashBytes: model.recoverableTrashBytes
-                    )
-                    if let report = model.displayedCategoryReport, !report.summaries.isEmpty {
-                        Divider().padding(.horizontal, 16)
+                    if !condensed {
+                        VolumeCard(
+                            volume: volume,
+                            progress: model.snapshot?.progress,
+                            recoverableTrashBytes: model.recoverableTrashBytes
+                        )
+                    }
+                    if let report, !report.summaries.isEmpty {
+                        if !condensed { Divider().padding(.horizontal, 16) }
                         CategoryOverview(report: report)
                     }
                 }.workspaceSurface()
@@ -610,24 +614,33 @@ private struct ItemTable: View {
 
 private struct ItemDetailView: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.colorScheme) private var scheme
     let item: FileSystemItem
+    private func field(_ label: String, _ value: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(label).foregroundStyle(.secondary).fixedSize()
+            Spacer(minLength: 0)
+            Text(value).monospacedDigit().multilineTextAlignment(.trailing)
+        }.font(.system(size: 13)).accessibilityElement(children: .combine)
+    }
+
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 10) {
                 Image(systemName: item.isDirectory ? "folder.fill" : item.category.symbol)
                     .font(.system(size: 35)).foregroundStyle(item.isDirectory ? Color.blue : item.category.tint)
                 Text(item.name).font(.system(size: 16, weight: .semibold)).textSelection(.enabled)
-                LabeledContent("Sur disque", value: item.hasKnownSize ? StorageAmount.label(item.allocatedSize) : "Taille inconnue")
-                LabeledContent("Taille logique", value: item.hasKnownSize ? StorageAmount.label(item.logicalSize) : "Taille inconnue")
-                LabeledContent("Type", value: item.category.rawValue)
-                LabeledContent("Risque", value: DeletionSafetyPolicy.requiresApplicationDataReview(item.url) ? "Données d’application — à examiner" : item.safety.rawValue)
-                if let modified = item.modificationDate { LabeledContent("Modification", value: modified.formatted(date: .numeric, time: .omitted)) }
-                Text(item.url.path).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
+                field("Sur disque", item.hasKnownSize ? StorageAmount.label(item.allocatedSize) : "Taille inconnue")
+                field("Taille logique", item.hasKnownSize ? StorageAmount.label(item.logicalSize) : "Taille inconnue")
+                field("Type", item.category.rawValue)
+                field("Risque", DeletionSafetyPolicy.requiresApplicationDataReview(item.url) ? "Données d’application à examiner" : item.safety.rawValue)
+                if let modified = item.modificationDate { field("Modification", modified.formatted(date: .numeric, time: .omitted)) }
+                Text(item.url.path).font(.system(size: 12)).textSelection(.enabled).foregroundStyle(.secondary)
                 Divider()
                 Button("Afficher dans le Finder", systemImage: "folder") { model.reveal(item) }.buttonStyle(WorkspaceButton(compact: true))
                 Button("Copier le chemin", systemImage: "doc.on.doc") { model.copyPath(item) }.buttonStyle(WorkspaceButton(compact: true))
             }.frame(maxWidth: .infinity, alignment: .leading).padding(16)
-        }
+        }.background(AppTheme.canvas(scheme).opacity(0.5))
     }
 }
 

@@ -75,7 +75,9 @@ public partial class MainWindow
             Section.Applications when count == 0 && _inventoryCancellation is not null => "Recherche des applications et jeux…",
             Section.Applications => count == 1 ? "1 application ou jeu" : $"{count:N0} applications et jeux",
             Section.Explorer when choosing => StorageChooserMessage.Text,
-            Section.Explorer when count == 0 => "Ouvrez un dossier pour comparer les tailles.",
+            Section.Explorer when _navigationPending => "Ouverture du dossier…",
+            Section.Explorer when _explorerNavigationError is not null => "Impossible d’ouvrir le dossier.",
+            Section.Explorer when count == 0 && _currentDirectory is null => "Ouvrez un dossier pour comparer les tailles.",
             Section.Explorer => elements + (_scanning ? " · Analyse en cours" : ""),
             Section.Categories when _result is not null => $"{SizeFormatter.Format(_result.IdentifiedBytes)} identifiés · " + (_result.AccessErrors > 0 ? "Analyse partielle" : "Analyse complète"),
             Section.Overview or Section.Cleanup when available.Length > 0 => available,
@@ -95,6 +97,7 @@ public partial class MainWindow
             _applications.Count == 0 ? "Actualisez l’inventaire de cet ordinateur." : "Essayez une autre recherche ou effacez les filtres.";
         RefreshApplicationsButton.Visibility = apps ? Visibility.Visible : Visibility.Collapsed;
         ChangeStorageButton.Visibility = CurrentSection == Section.Explorer && !choosing ? Visibility.Visible : Visibility.Collapsed;
+        UpdateEmptyExplorer();
         SearchPanel.Visibility = choosing ? Visibility.Collapsed : Visibility.Visible;
         if (CurrentSection == Section.Categories && _categoryList) SearchPrompt.Text = "Rechercher un fichier";
         UpdateCategoryPresentation();
@@ -179,6 +182,20 @@ public partial class MainWindow
     }
     private void ExplorerRow_MouseEnter(object sender, System.Windows.Input.MouseEventArgs e) { if ((sender as DataGridRow)?.Item is ScanEntry entry) HighlightExplorer(entry.Path); }
     private void ExplorerRow_MouseLeave(object sender, System.Windows.Input.MouseEventArgs e) => HighlightExplorer((ExplorerGrid.SelectedItem as ScanEntry)?.Path);
+    private void UpdateEmptyExplorer()
+    {
+        var empty = CurrentSection == Section.Explorer && !_choosingStorage && !_navigationPending
+            && _currentDirectory is not null && ExplorerGrid.Items.Count == 0;
+        EmptyExplorer.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        if (!empty) return;
+        var folderEmpty = _allExplorerItems.Count == 0 || _explorerNavigationError is not null;
+        Grid.SetColumnSpan(EmptyExplorer, folderEmpty ? 2 : 1);
+        Grid.SetRow(EmptyExplorer, folderEmpty ? 0 : Grid.GetRow(ExplorerGrid));
+        Grid.SetRowSpan(EmptyExplorer, folderEmpty ? 2 : 1);
+        EmptyExplorerText.Text = _explorerNavigationError ?? (folderEmpty
+            ? "Ce dossier est vide." : "Aucun élément ne correspond aux filtres.");
+    }
+
     private void LayoutExplorer()
     {
         if (ExplorerSplit is null) return;
@@ -205,6 +222,7 @@ public partial class MainWindow
         ExplorerSplit.RowDefinitions[1].Height = new GridLength(stacked ? 1 : 0, GridUnitType.Star);
         Grid.SetColumn(BubblePanel, stacked ? 0 : 1); Grid.SetRow(BubblePanel, 0);
         Grid.SetColumn(ExplorerGrid, 0); Grid.SetRow(ExplorerGrid, stacked ? 1 : 0);
+        UpdateEmptyExplorer();
         BubblePanel.Visibility = showGraph ? Visibility.Visible : Visibility.Collapsed;
         ExplorerGrid.Visibility = Visibility.Visible;
         BubblePanel.Margin = new Thickness(stacked ? 0 : 10, 0, 0, 0);

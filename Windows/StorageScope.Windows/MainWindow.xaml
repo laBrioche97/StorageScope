@@ -192,7 +192,7 @@
       </DockPanel>
     </Border>
 
-    <Grid Grid.Row="3">
+    <Grid Grid.Row="3" x:Name="WorkspaceArea">
     <Grid.ColumnDefinitions><ColumnDefinition x:Name="NavigationColumn" Width="217"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
     <Border x:Name="NavigationBackdrop" Grid.RowSpan="3" Grid.ColumnSpan="2" Panel.ZIndex="2" Visibility="Collapsed" Background="#2E000000" MouseLeftButtonUp="DismissNavigation"/>
@@ -286,6 +286,7 @@
     <StackPanel Grid.Column="1" Grid.Row="1" x:Name="DisplayFilterPanel" Margin="18,-4,18,10">
       <Border x:Name="OverviewCard" Style="{StaticResource Surface}" Margin="4,4,4,10" Padding="16,12" Visibility="Collapsed">
         <StackPanel>
+         <StackPanel x:Name="OverviewCapacity">
           <DockPanel>
             <TextBlock DockPanel.Dock="Right" x:Name="OverviewVolumeUsed" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
             <TextBlock Style="{StaticResource Glyph}" Text="&#xEDA2;" Margin="0,0,9,0"/>
@@ -305,6 +306,7 @@
             <TextBlock x:Name="UnattributedSpace" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
           </DockPanel>
           <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,3,0,5" Visibility="{Binding Visibility,ElementName=OverviewBreakdown}"/>
+         </StackPanel>
           <Grid x:Name="OverviewBreakdown">
             <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
             <Grid Margin="0,3,16,0">
@@ -412,7 +414,7 @@
                       </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
-                  <DataGridTemplateColumn Header="Espace sur disque" Width="144">
+                  <DataGridTemplateColumn Header="Espace sur disque" Width="144" MinWidth="130">
                     <DataGridTemplateColumn.CellTemplate>
                       <DataTemplate>
                         <StackPanel VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="{Binding DisplaySize}">
@@ -422,7 +424,7 @@
                       </DataTemplate>
                     </DataGridTemplateColumn.CellTemplate>
                   </DataGridTemplateColumn>
-                  <DataGridTextColumn Header="Désinstallation" Binding="{Binding RemovalMethod}" ElementStyle="{DynamicResource CellText}" Width="148"/>
+                  <DataGridTextColumn Header="Désinstallation" Binding="{Binding RemovalMethod}" ElementStyle="{DynamicResource CellText}" Width="148" MinWidth="130"/>
                 </DataGrid.Columns>
               </DataGrid>
               <StackPanel x:Name="EmptyInventory" VerticalAlignment="Center" Margin="10,30,10,0" Visibility="Collapsed">
@@ -464,7 +466,7 @@
               <DataGrid.Columns>
                 <DataGridTemplateColumn Header="Nom" CellTemplate="{StaticResource FileName}" Width="2*" MinWidth="160"/>
                 <DataGridTextColumn Header="Sur disque" ElementStyle="{DynamicResource CellText}" Binding="{Binding DisplaySize}" Width="116" MinWidth="110"/>
-                <DataGridTemplateColumn Header="Catégorie" Width="177">
+                <DataGridTemplateColumn Header="Catégorie" Width="177" MinWidth="154">
                   <DataGridTemplateColumn.CellTemplate><DataTemplate>
                     <DockPanel Margin="10,0" ToolTip="{Binding CategoryName}">
                       <TextBlock Text="{Binding IconGlyph}" Style="{StaticResource Glyph}" Foreground="{Binding IconBrush}" Margin="0,0,9,0"/>
@@ -473,7 +475,7 @@
                   </DataTemplate></DataGridTemplateColumn.CellTemplate>
                 </DataGridTemplateColumn>
                 <DataGridTextColumn Header="Emplacement" ElementStyle="{DynamicResource CellText}" Binding="{Binding ParentFolder}" Width="2*" MinWidth="130"/>
-                <DataGridTextColumn Header="Modification" ElementStyle="{DynamicResource CellText}" Binding="{Binding ModifiedDate}" Width="110"/>
+                <DataGridTextColumn Header="Modification" ElementStyle="{DynamicResource CellText}" Binding="{Binding ModifiedDate}" Width="110" MinWidth="100"/>
               </DataGrid.Columns>
             </DataGrid>
            </DockPanel>
@@ -514,7 +516,7 @@
               <DataGridTemplateColumn Header="Nom" CellTemplate="{StaticResource FileName}" Width="2*" MinWidth="115"/>
               <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Sur disque" Binding="{Binding DisplaySize}" Width="115" MinWidth="104"/>
               <DataGridTemplateColumn Header="Type" Width="180"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding IconGlyph}" Foreground="{Binding IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="4,0,8,0"/><TextBlock Text="{Binding Type}"/></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Modifié" Binding="{Binding Modified}" Width="170"/>
+              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Modifié" Binding="{Binding Modified}" Width="170" MinWidth="130"/>
               <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Chemin" Binding="{Binding Path}" Width="3*"/>
             </DataGrid.Columns>
           </DataGrid>
@@ -522,6 +524,12 @@
               <Canvas Grid.Row="1" x:Name="BubbleCanvas" ClipToBounds="True" SizeChanged="BubbleCanvas_SizeChanged" Background="Transparent"/>
               <TextBlock Grid.Row="1" x:Name="BubbleEmptyState" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="16" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"/>
             </Grid>
+            <Border x:Name="EmptyExplorer" Visibility="Collapsed" Background="{DynamicResource PanelBrush}">
+              <StackPanel VerticalAlignment="Center" Margin="12,0">
+                <TextBlock Text="&#xE8B7;" Style="{StaticResource Glyph}" Foreground="{DynamicResource MutedBrush}" FontSize="26"/>
+                <TextBlock x:Name="EmptyExplorerText" FontWeight="SemiBold" TextAlignment="Center" TextWrapping="Wrap" Margin="0,8,0,0"/>
+              </StackPanel>
+            </Border>
             <Border x:Name="ExplorerLoadingPanel" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource PanelBrush}" CornerRadius="12" HorizontalAlignment="Right" VerticalAlignment="Top" MaxWidth="280" Margin="8"><StackPanel VerticalAlignment="Center"><local:BriocheLoader x:Name="ExplorerLoader"/><Button Content="Annuler le chargement" Click="CancelExplorer_Click" HorizontalAlignment="Center"/></StackPanel></Border>
           </Grid>
           <Image x:Name="ExplorerTransitionSnapshot" Grid.Row="1" Stretch="Fill" IsHitTestVisible="False" Visibility="Collapsed"/>
@@ -710,7 +718,7 @@
             <DataGrid.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><StackPanel Orientation="Horizontal" Margin="8,14,8,8"><TextBlock Text="{Binding Items[0].IconGlyph}" Foreground="{Binding Items[0].IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0"/><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/></StackPanel></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></DataGrid.GroupStyle>
             <DataGrid.Columns>
               <DataGridTemplateColumn Width="42"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}, Mode=TwoWay}" AutomationProperties.Name="Sélectionner cet élément"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Élément" Binding="{Binding Name}" Width="2*" MinWidth="180"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Taille" Binding="{Binding DisplaySize}" Width="120"/>
+              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Taille" Binding="{Binding DisplaySize}" Width="120" MinWidth="100"/>
               <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Raison" Binding="{Binding Reason}" Width="2*"/>
               <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Chemin" Binding="{Binding Path}" Width="3*"/>
             </DataGrid.Columns>

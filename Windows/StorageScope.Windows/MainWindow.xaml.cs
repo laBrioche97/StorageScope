@@ -66,6 +66,12 @@ public partial class MainWindow : Window
             Motion.Swap(ExplorerSplit, ExplorerTransitionSnapshot, null, false, new(.5, .5));
         };
         WorkspaceRoot.SizeChanged += (_, _) => UpdateResponsiveColumns();
+        WorkspaceArea.SizeChanged += (_, e) =>
+        {
+            if (!e.HeightChanged) return;
+            UpdateOverviewLayout();
+            UpdateFileLayout();
+        };
         PreviewKeyDown += WorkspaceKeyDown;
     }
 

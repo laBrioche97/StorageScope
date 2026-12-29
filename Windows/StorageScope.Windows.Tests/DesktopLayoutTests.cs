@@ -110,7 +110,8 @@ internal static class DesktopLayoutTests
                 Require(files.ActualWidth >= 500, "readable names with file details");
                 Capture("file-1120-light");
                 View("Overview", 740, 560, false);
-                Require(!inspector.IsVisible && details.IsVisible && files.ActualHeight > 70, "compact file details");
+                Require(!inspector.IsVisible && details.IsVisible && files.ActualHeight >= 154, "compact file details");
+                Require(Find<Grid>("OverviewBreakdown").IsVisible && !Find<StackPanel>("OverviewCapacity").IsVisible, "compact disk summary");
                 Capture("file-740-light");
                 files.SelectedItems.Add(files.Items[1]); Layout();
                 Require(!details.IsVisible && review.IsEnabled && Find<TextBlock>("FileSelectionSummary").Text.Contains("2 éléments"), "selection summary");
@@ -149,6 +150,11 @@ internal static class DesktopLayoutTests
             {
                 View(section, width, height, dark);
                 if (section == "Applications") { apps.SelectedIndex = 0; apps.ScrollIntoView(apps.Items[0]); Layout(); }
+                if (section == "Overview")
+                {
+                    var columns = Find<DataGrid>("LargestFilesGrid").Columns;
+                    Require(columns[1].ActualWidth >= 100 && columns[2].ActualWidth >= 150, "file sizes and categories after resizing");
+                }
                 Capture($"{file}-{width}-{(dark ? "dark" : "light")}");
             }
             View("Explorer", 1120, 800, false);

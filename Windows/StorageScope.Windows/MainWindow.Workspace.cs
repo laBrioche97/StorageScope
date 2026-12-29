@@ -110,7 +110,7 @@ public partial class MainWindow
         if (FileSelectionBar is null) return;
         var count = LargestFilesGrid.SelectedItems.Count;
         var width = WorkspaceRoot.ActualWidth - NavigationColumn.Width.Value;
-        var inspect = count == 1 && width >= 838 && WorkspaceRoot.ActualHeight >= 648;
+        var inspect = count == 1 && width >= 838 && WorkspaceArea.ActualHeight >= 585;
         FileInspector.Visibility = inspect ? Visibility.Visible : Visibility.Collapsed;
         FileSelectionBar.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
         FileDetailsButton.Visibility = count == 1 && !inspect ? Visibility.Visible : Visibility.Collapsed;

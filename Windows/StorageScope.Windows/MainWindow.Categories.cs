@@ -40,6 +40,18 @@ public partial class MainWindow
         IdentifiedLabel.Text = _result?.AccessErrors > 0 ? "partiels" : "identifiés";
         OverviewMetrics.Visibility = _result is not null ? Visibility.Visible : Visibility.Collapsed;
         OverviewBreakdown.Visibility = _categoryCards.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        UpdateOverviewLayout();
+    }
+
+    private void UpdateOverviewLayout()
+    {
+        var height = WorkspaceArea.ActualHeight;
+        var condensed = _categoryCards.Length > 0 && height < 585;
+        OverviewCard.Visibility = CurrentSection == Section.Overview && !_scanning && (_result is null || height >= 420)
+            ? Visibility.Visible : Visibility.Collapsed;
+        OverviewCapacity.Visibility = condensed ? Visibility.Collapsed : Visibility.Visible;
+        OverviewCard.Padding = new Thickness(16, condensed ? 7 : 12, 16, condensed ? 7 : 9);
+        OverviewCard.ToolTip = condensed ? $"{OverviewVolumeUsed.Text}\n{UnattributedSpace.Text}" : null;
     }
 
     private void UpdateCategoryPresentation()
@@ -49,7 +61,7 @@ public partial class MainWindow
         var gallery = category && !_categoryList;
         var scanNeeded = _result is null;
         var filters = !gallery && !(overview && scanNeeded);
-        OverviewCard.Visibility = overview && !_scanning ? Visibility.Visible : Visibility.Collapsed;
+        UpdateOverviewLayout();
         FilterStrip.Visibility = filters ? Visibility.Visible : Visibility.Collapsed;
         if (!filters) ExtraFilters.Visibility = Visibility.Collapsed;
         ViewCategories.Visibility = overview && !scanNeeded ? Visibility.Visible : Visibility.Collapsed;
