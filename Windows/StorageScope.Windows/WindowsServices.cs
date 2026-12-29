@@ -11,27 +11,23 @@ public static class DirectoryBrowser
     public static Task<IReadOnlyList<ScanEntry>> BrowseAsync(string path, IReadOnlyDictionary<string, long>? sizes, CancellationToken token) => Task.Run(() =>
     {
         var result = new List<ScanEntry>();
-        var options = new EnumerationOptions { IgnoreInaccessible = false, RecurseSubdirectories = false, ReturnSpecialDirectories = false };
-        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) throw new IOException("Les liens et jonctions ne sont pas parcourus.");
+        var options = new EnumerationOptions { IgnoreInaccessible = false, AttributesToSkip = 0 };
+        ExplorerPaths.RequireLocal(path);
+        foreach (var item in new DirectoryInfo(path).EnumerateFileSystemInfos("*", options))
         {
-            foreach (var directory in new DirectoryInfo(path).EnumerateDirectories("*", options))
+            token.ThrowIfCancellationRequested();
+            try
             {
-                token.ThrowIfCancellationRequested();
-                try
-                {
-                    if ((directory.Attributes & FileAttributes.ReparsePoint) != 0) continue;
-                    result.Add(new ScanEntry(directory.FullName, directory.Name, sizes?.GetValueOrDefault(directory.FullName) ?? 0, true, SafeModified(directory), StorageCategory.Other) { HasKnownSize = sizes?.ContainsKey(directory.FullName) == true });
-                }
-                catch (Exception error) when (error is UnauthorizedAccessException or IOException) { }
+                var remote = ExplorerPaths.IsOnlineOnly(item.Attributes);
+                if (!remote && ExplorerPaths.IsLink(item.FullName, item.Attributes)) continue;
+                var directory = item is DirectoryInfo;
+                long? length = remote ? null : item is FileInfo file ? file.Length
+                    : sizes is not null && sizes.TryGetValue(item.FullName, out var size) ? size : null;
+                result.Add(new ScanEntry(item.FullName, item.Name, length ?? 0, directory, SafeModified(item),
+                    directory ? StorageCategory.Other : CategoryClassifier.Classify(item.FullName))
+                    { HasKnownSize = length.HasValue, IsOnlineOnly = remote });
             }
-            foreach (var file in new DirectoryInfo(path).EnumerateFiles("*", options))
-            {
-                token.ThrowIfCancellationRequested();
-                long? length;
-                try { if ((file.Attributes & FileAttributes.ReparsePoint) != 0) continue; length = file.Length; }
-                catch (Exception error) when (error is UnauthorizedAccessException or IOException) { length = null; }
-                result.Add(new ScanEntry(file.FullName, file.Name, length ?? 0, false, SafeModified(file), CategoryClassifier.Classify(file.FullName)) { HasKnownSize = length.HasValue });
-            }
+            catch (Exception error) when (error is UnauthorizedAccessException or IOException) { }
         }
         return (IReadOnlyList<ScanEntry>)result.OrderByDescending(item => item.Size).ThenBy(item => item.Name).ToList();
     }, token);
@@ -63,6 +59,7 @@ public static class ExplorerService
 
     public static void Open(string path)
     {
+        if (Path.IsPathFullyQualified(path)) ExplorerPaths.RequireLocal(path);
         Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
     }
 }

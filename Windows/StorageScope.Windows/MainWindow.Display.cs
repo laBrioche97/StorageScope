@@ -40,7 +40,8 @@ public partial class MainWindow
         }
         finally { _viewsReady = true; }
         ApplyDisplayFilters();
-        if (CurrentSection == Section.Explorer && !IsPreviewMode) _ = EnterExplorerAsync();
+        if (CurrentSection == Section.Explorer && !IsPreviewMode && !_openingFinding) _ = EnterExplorerAsync();
+        EnsureGuidedAnalysis();
         UpdateBubbleFilters();
         UpdateResponsiveColumns();
         RefreshSectionHeading(); Motion.Reveal(MainTabs);
@@ -107,6 +108,7 @@ public partial class MainWindow
         Refresh(_explorer, item => item is ScanEntry entry && explorerFilter.Matches(entry), Section.Explorer);
         Refresh(_categoryFiles, item => item is ScanEntry entry && categoryFilter.Matches(entry), Section.Categories);
         Refresh(_cleanup, item => item is CleanupCandidate candidate && cleanupFilter.Matches(candidate), Section.Cleanup);
+        if (CurrentSection == Section.Cleanup) FilterGuidedReport();
         var appSource = CurrentSection == Section.Applications ? source : (_sectionFilters.GetValueOrDefault(Section.Applications) ?? new()).Source;
         Refresh(_applications, item => item is InstalledApplication app && applicationFilter.Matches(app) && (appSource is null or "Toutes les sources" || app.Provider == appSource), Section.Applications, true);
         RefreshSectionHeading();

@@ -41,7 +41,7 @@ public partial class MainWindow
         menu.Items.Clear();
         var item = grid.SelectedItem;
         var path = ItemPath(item);
-        var exists = path is not null && (File.Exists(path) || Directory.Exists(path));
+        var exists = path is not null && item is not ScanEntry { IsOnlineOnly: true } && (File.Exists(path) || Directory.Exists(path));
         var single = grid.SelectedItems.Count == 1;
         void Add(string title, Action action, bool enabled)
         {
@@ -58,7 +58,7 @@ public partial class MainWindow
         if (item is InstalledApplication application) Add(application is { Provider: "Epic", ManifestPath: not null, UninstallCommand: null or "" } ? "Désinstaller avec Epic…" : "Vérifier la désinstallation…", () => UninstallApplication_Click(grid, new RoutedEventArgs()), single && !_busy);
         else
         {
-            var trash = new MenuItem { Header = "Mettre à la corbeille…", IsEnabled = grid.SelectedItems.Count > 0 && !_busy && ScanButton.IsEnabled };
+            var trash = new MenuItem { Header = "Mettre à la corbeille…", IsEnabled = grid.SelectedItems.Count > 0 && !_busy && ScanButton.IsEnabled && !grid.SelectedItems.OfType<ScanEntry>().Any(entry => entry.IsOnlineOnly) };
             trash.Click += async (_, _) =>
             {
                 var selected = grid.SelectedItems.Cast<object>().ToArray();

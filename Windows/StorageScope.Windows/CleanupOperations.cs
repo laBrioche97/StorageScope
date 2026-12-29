@@ -52,7 +52,7 @@ public static class CleanupOperations
     }
     // Shell operations require an STA thread. No operation runs on the UI thread.
     public static Task<IReadOnlyList<CleanupOutcome>> ExecuteAsync(IReadOnlyList<CleanupSelection> selection, IProgress<int> progress, CancellationToken token,
-        Action<string>? recycle = null, Action<object>? record = null)
+        Action<string>? recycle = null, Action<object>? record = null, Action<CleanupSelection, CancellationToken>? revalidate = null)
     {
         var completion = new TaskCompletionSource<IReadOnlyList<CleanupOutcome>>(TaskCreationOptions.RunContinuationsAsynchronously);
         var thread = new Thread(() =>
@@ -74,6 +74,8 @@ public static class CleanupOperations
                         }
                         (record ?? OperationHistory.Append)(new { operation = "corbeille", status = "préparé", path = item.Entry.Path, identity = item.Identity });
                         DeletionSafetyPolicy.Revalidate(item.Entry.Path, item.Identity, token, item.GameCache);
+                        revalidate?.Invoke(item, token);
+                        token.ThrowIfCancellationRequested();
                         if (recycle is not null) recycle(item.Entry.Path); else RecycleWorker.Move(item);
                         var result = new CleanupOutcome(item.Entry.Path, "corbeille", item.Entry.Size);
                         results.Add(result);

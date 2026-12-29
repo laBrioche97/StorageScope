@@ -1,30 +1,38 @@
 using System.IO;
+using System.Collections.Immutable;
 
 namespace StorageScope.Windows;
 
 internal sealed record FolderCircle(string Path, string Name, long Bytes, double X, double Y, double Radius, int Depth, bool Aggregate = false, int SkipCount = 0, long ParentBytes = 0) { public bool IsDirectory { get; init; } = true; }
 internal sealed record FolderFrame(IReadOnlyList<FolderCircle> Circles, long? Total, long? DirectFiles, bool Partial);
 
-internal sealed class FolderIndex
+internal sealed partial class FolderIndex
 {
-    private readonly IReadOnlyDictionary<string, long> _sizes;
-    private readonly Dictionary<string, List<(string Path, long Bytes)>> _children = new(StringComparer.OrdinalIgnoreCase);
-    private readonly bool _partial;
-    internal FolderIndex(ScanResult result)
+    private static readonly StringComparer PathComparer = StringComparer.OrdinalIgnoreCase;
+    internal string Root { get; }
+    internal ImmutableDictionary<string, long> Sizes { get; }
+    private readonly ImmutableDictionary<string, string[]> _children;
+    internal bool Partial { get; }
+    internal FolderIndex(ScanResult result) : this(result.Root, result.DirectorySizes, result.AccessErrors > 0) { }
+    internal FolderIndex(string root, IReadOnlyDictionary<string, long> sizes, bool partial)
     {
-        _sizes = result.DirectorySizes; _partial = result.AccessErrors > 0;
-        foreach (var (path, bytes) in _sizes)
+        Root = root;
+        Sizes = sizes.ToImmutableDictionary(PathComparer);
+        Partial = partial;
+        var groups = new Dictionary<string, List<string>>(PathComparer);
+        foreach (var path in sizes.Keys)
         {
-            var parent = System.IO.Path.GetDirectoryName(path.TrimEnd('\\'));
-            if (parent is null) continue;
-            if (!_children.TryGetValue(parent, out var children)) _children[parent] = children = [];
-            children.Add((path, bytes));
+            var parent = Path.GetDirectoryName(path);
+            if (parent is null || PathComparer.Equals(path, root)) continue;
+            if (!groups.TryGetValue(parent, out var children)) groups[parent] = children = [];
+            children.Add(path);
         }
-        foreach (var children in _children.Values)
-            children.Sort((a, b) => a.Bytes != b.Bytes ? b.Bytes.CompareTo(a.Bytes) : StringComparer.OrdinalIgnoreCase.Compare(a.Path, b.Path));
+        _children = groups.ToImmutableDictionary(item => item.Key, item => item.Value.ToArray(), PathComparer);
     }
     internal IReadOnlyList<string> Remainder(string path, int skip = 31) => Children(path).Where(item => item.Bytes > 0).Skip(skip).Select(item => item.Path).ToArray();
-    private List<(string Path, long Bytes)> Children(string path) => _children.GetValueOrDefault(path.TrimEnd('\\')) ?? _children.GetValueOrDefault(path) ?? [];
+    private IEnumerable<(string Path, long Bytes)> Children(string path) =>
+        (_children.GetValueOrDefault(Path.TrimEndingDirectorySeparator(path)) ?? [])
+        .Select(child => (Path: child, Bytes: Sizes[child])).OrderByDescending(entry => entry.Bytes).ThenBy(entry => entry.Path, PathComparer);
     internal FolderFrame Frame(string path, CancellationToken token)
     {
         var frame = Frame(path, Children(path).Select(item => new ScanEntry(item.Path, Path.GetFileName(item.Path), item.Bytes, true, null, StorageCategory.Other)).ToArray(), 24, token);
@@ -35,8 +43,8 @@ internal sealed class FolderIndex
     {
         token.ThrowIfCancellationRequested();
         var known = entries.Where(entry => entry.HasKnownSize && entry.Size > 0).OrderByDescending(entry => entry.Size).ThenBy(entry => entry.Path, StringComparer.OrdinalIgnoreCase).ToArray();
-        var total = _sizes.TryGetValue(path, out var bytes) || _sizes.TryGetValue(path.TrimEnd('\\'), out bytes) ? (long?)bytes : null;
-        return BuildFrame(path, known, total, entries.Any(entry => !entry.HasKnownSize) || _partial, maximum, token, availableDiameter);
+        var total = Sizes.TryGetValue(Path.TrimEndingDirectorySeparator(path), out var bytes) ? (long?)bytes : null;
+        return BuildFrame(path, known, total, entries.Any(entry => !entry.HasKnownSize && !entry.IsOnlineOnly) || Partial, maximum, token, availableDiameter);
     }
     internal static FolderFrame BuildFrame(string path, IReadOnlyList<ScanEntry> entries, long? total, bool partial, int maximum, CancellationToken token, double availableDiameter = double.PositiveInfinity)
     {

@@ -55,6 +55,7 @@ public partial class MainWindow : Window
         InitializeDisplayFilters();
         InitializeContextActions();
         InitializeInterface();
+        InitializeGuidedCleanup();
         Motion.Attach(this);
         Activated += (_, _) => { if (!IsPreviewMode) _ = RefreshRecycleBinAsync(false); };
         Closing += (_, e) =>
@@ -101,6 +102,7 @@ public partial class MainWindow : Window
         SetScanning(true);
         SetExplorerLoading(true, "Analyse du disque…");
         ClearResults();
+        BeginExplorerScan(drive);
         ScanStatusText.Text = "Préparation de l’analyse…";
         ScanProgressBar.Value = 0;
         var acceptingProgress = true;
@@ -126,6 +128,7 @@ public partial class MainWindow : Window
             cancellation.Token.ThrowIfCancellationRequested();
             if (_closing || storageGeneration != _volumeGeneration) return;
             _result = result; _folderIndex = index;
+            CommitExplorerScan(drive, result);
             PopulateResult(result);
             ScanStatusText.Text = $"Analyse {(_result.AccessErrors > 0 ? "partielle" : "terminée")} : {_result.FilesScanned:N0} fichiers · {_result.AccessErrors:N0} accès non disponibles" + (_result.CleanupTruncated ? " · suggestions limitées à 10 000 éléments" : "") + " · Choisissez Nettoyage conseillé pour continuer.";
             await RefreshExplorerAfterScanAsync(drive.Root);
@@ -142,6 +145,8 @@ public partial class MainWindow : Window
             if (ReferenceEquals(_scanCancellation, cancellation)) _scanCancellation = null;
             cancellation.Dispose();
             SetScanning(false); RefreshSpaceStatus();
+            EndExplorerScan();
+            EnsureGuidedAnalysis();
             if (storageGeneration != _volumeGeneration) EnsureBubbleAnalysis();
             if (!_choosingStorage && _folderIndex is null && _currentDirectory is not null && ExplorerShowsGraph) await LoadBubblesAsync(_currentDirectory);
         }
@@ -164,6 +169,7 @@ public partial class MainWindow : Window
 
     private void ClearResults()
     {
+        ResetGuidedCleanup();
         InvalidateExplorerCache();
         _bubbleCancellation?.Cancel();
         _result = null; _folderIndex = null; _folderFrame = null; ++_bubbleGeneration;
@@ -188,6 +194,7 @@ public partial class MainWindow : Window
         MainTabs.IsEnabled = !_busy;
         CleanButton.IsEnabled = UninstallButton.IsEnabled = DuplicateButton.IsEnabled = SelectRecommendedButton.IsEnabled = !scanning && !_busy;
         InstallUpdateButton.IsEnabled = !scanning;
+        UpdateCleanupSelection();
         RefreshUpdateStatus();
         UpdateResponsiveColumns();
     }
@@ -207,9 +214,8 @@ public partial class MainWindow : Window
         PrivacyFooter.Visibility = ActualHeight >= 620 ? Visibility.Visible : Visibility.Collapsed;
         StatusPanel.Visibility = ActualHeight >= 760 && (!graphicalExplorer || _scanning) ? Visibility.Visible : Visibility.Collapsed;
         CompactStatus.Visibility = ActualHeight < 760 && (_scanning || _busy) ? Visibility.Visible : Visibility.Collapsed;
-        CleanupIntro.Visibility = ActualHeight >= 760 ? Visibility.Visible : Visibility.Collapsed;
-        CleanupDetails.Visibility = ActualHeight >= 650 ? Visibility.Visible : Visibility.Collapsed;
-        CleanupLayout.Margin = new Thickness(ActualHeight < 650 ? 6 : 12);
+        CleanupLayout.Margin = new Thickness(0,0,0,4);
+        CleanupGrid.Height = Math.Clamp(ActualHeight * .42, 170, 500);
         BubbleLegend.Visibility = ActualHeight < 700 ? Visibility.Collapsed : Visibility.Visible;
         DirectFilesButton.ToolTip = "Fichiers dans ce dossier — Voir la liste. Les espaces entre bulles ne représentent pas l’espace libre.";
         if (ActualHeight < 700) DirectFilesButton.Content = "Voir les fichiers";
@@ -360,13 +366,17 @@ public partial class MainWindow : Window
 
     private async void TrashCleanup_Click(object sender, RoutedEventArgs e)
     {
-        var candidates = CleanupGrid.SelectedItems.Cast<CleanupCandidate>().ToList();
+        if (_busy || _scanning) return;
+        var guided = CleanupReport.Selection.ToArray();
+        var candidates = guided.Select(item => item.Candidate).Concat(CleanupGrid.SelectedItems.Cast<CleanupCandidate>())
+            .DistinctBy(item => item.Path, StringComparer.OrdinalIgnoreCase).ToList();
         var entries = candidates
             .Select(item => new ScanEntry(item.Path, item.Name, item.Size, item.IsDirectory, null, StorageCategory.CachesLogs)).ToList();
-        if (entries.Count > 0) await TrashEntriesAsync(entries, candidates);
+        if (entries.Count > 0) await TrashEntriesAsync(entries, candidates, guided);
     }
 
-    private async Task TrashEntriesAsync(List<ScanEntry> entries, IReadOnlyList<CleanupCandidate>? candidates = null)
+    private async Task TrashEntriesAsync(List<ScanEntry> entries, IReadOnlyList<CleanupCandidate>? candidates = null,
+        IReadOnlyList<GuidedFinding>? guided = null)
     {
         if (_busy || _scanning || (CurrentSection == Section.Explorer && _navigationPending)) return;
         SetBusy(true);
@@ -375,28 +385,28 @@ public partial class MainWindow : Window
         try
         {
             ScanStatusText.Text = "Vérification des chemins et de l’identité des éléments…";
-            var preparation = await Task.Run(() => CleanupOperations.Prepare(entries,candidates,_operationCancellation.Token),_operationCancellation.Token);
+            var token = _operationCancellation.Token;
+            var volume = _volumeGeneration;
+            var plan = await Task.Run(() => PrepareCleanup(entries, candidates, guided, token), token);
+            token.ThrowIfCancellationRequested();
+            if (volume != _volumeGeneration) return;
+            var preparation = plan.Preparation;
             var selection = preparation.Ready;
-            if (selection.Count == 0)
-            {
-                MessageBox.Show("Aucun élément ne peut être traité. Aucun fichier n’a été supprimé.\n\n" + string.Join("\n",preparation.Skipped.Take(5).Select(item => Path.GetFileName(item.Path) + " : " + item.Error)),"Vérification du nettoyage");
-                return;
-            }
-            var bytes = selection.Sum(item => item.Entry.Size);
-            var preview = string.Join("\n", selection.Take(8).Select(item => "• " + item.Entry.Name));
-            var answer = MessageBox.Show($"Déplacer {selection.Count:N0} élément(s) (jusqu’à {SizeFormatter.Format(bytes)}) vers la Corbeille ?\n\n{preview}" + (selection.Count > 8 ? $"\n… et {selection.Count - 8} autres." : "") + (preparation.Skipped.Count > 0 ? $"\n\n{preparation.Skipped.Count} élément(s) modifié(s) ou protégé(s) sont exclus. Leur détail apparaîtra dans le bilan." : "") + "\n\nRestauration possible depuis la Corbeille. L’espace ne sera réellement libéré qu’après son vidage. Aucune suppression définitive automatique.", "3. Vérifier le nettoyage", MessageBoxButton.YesNo, MessageBoxImage.Question);
-            if (answer != MessageBoxResult.Yes) return;
+            if (new CleanupReview(plan) { Owner = this }.ShowDialog() != true || selection.Count == 0 || volume != _volumeGeneration)
+            { ScanStatusText.Text = "Aucun élément déplacé."; return; }
+            var before = MeasureFreeSpace(selection.Select(item => item.Entry.Path));
             var executed = await CleanupOperations.ExecuteAsync(selection, new Progress<int>(count =>
             {
                 ScanStatusText.Text = $"4. Nettoyage : {count} / {selection.Count}";
                 ScanProgressBar.Value = count * 100d / selection.Count;
-            }), _operationCancellation.Token);
+            }), token, revalidate: plan.Revalidate);
             var result = executed.Concat(preparation.Skipped).ToList();
             foreach (var skipped in preparation.Skipped) { try { OperationHistory.Append(skipped); } catch (IOException) { } }
             var succeeded = result.Where(item => item.Status == "corbeille").ToList();
             _recoverableBytes += succeeded.Sum(item => item.Bytes);
             _ = RefreshRecycleBinAsync(true);
-            _folderIndex = null; _folderFrame = null;
+            InvalidateAfterTrash(succeeded.Select(item => item.Path));
+            UpdateGuidedResult(succeeded, result, before, plan.Findings.Count > 0);
             InvalidateExplorerCache();
             if (_currentDirectory is not null) await BrowseAsync(_currentDirectory);
             foreach (var item in succeeded)
@@ -408,7 +418,8 @@ public partial class MainWindow : Window
             var failures = result.Where(item => item.Status != "corbeille").ToList();
             var historyWarnings = result.Where(item => item.Status == "corbeille" && item.Error is not null).ToList();
             ScanStatusText.Text = $"Nettoyage terminé : {succeeded.Count} déplacé(s), {failures.Count} non traité(s).";
-            MessageBox.Show($"{succeeded.Count} élément(s) dans la Corbeille · jusqu’à {SizeFormatter.Format(succeeded.Sum(item => item.Bytes))} récupérables après vidage.\n\n" + (failures.Count == 0 ? "Tous les éléments sélectionnés ont été traités." : string.Join("\n", failures.Take(8).Select(item => Path.GetFileName(item.Path) + " : " + (item.Error ?? item.Status)))) + (historyWarnings.Count > 0 ? "\n\nCertains résultats n’ont pas pu être ajoutés à l’historique ; les éléments concernés sont bien dans la Corbeille." : "\n\nLe détail est disponible dans l’historique local."), "Bilan du nettoyage", MessageBoxButton.OK, failures.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
+            if (CurrentSection != Section.Cleanup || plan.Findings.Count == 0)
+                MessageBox.Show($"{succeeded.Count} élément(s) dans la Corbeille · jusqu’à {SizeFormatter.Format(succeeded.Sum(item => item.Bytes))} récupérables après vidage.\n\n" + (failures.Count == 0 ? "Tous les éléments sélectionnés ont été traités." : string.Join("\n", failures.Take(8).Select(item => Path.GetFileName(item.Path) + " : " + (item.Error ?? item.Status)))) + (historyWarnings.Count > 0 ? "\n\nCertains résultats n’ont pas pu être ajoutés à l’historique ; les éléments concernés sont bien dans la Corbeille." : "\n\nLe détail est disponible dans l’historique local."), "Bilan du nettoyage", MessageBoxButton.OK, failures.Count == 0 ? MessageBoxImage.Information : MessageBoxImage.Warning);
             RefreshSpaceStatus();
         }
         catch (OperationCanceledException) { ScanStatusText.Text = "Vérification annulée."; }
@@ -472,6 +483,8 @@ public partial class MainWindow : Window
         DrivePicker.IsEnabled = !busy;
         CancelButton.IsEnabled = busy;
         InstallUpdateButton.IsEnabled = !busy;
+        UpdateCleanupSelection();
+        UpdateResponsiveColumns();
         RefreshUpdateStatus();
     }
     private async Task ReloadApplicationsAsync()
@@ -548,14 +561,22 @@ public partial class MainWindow : Window
         if (hidden) CleanupActionStatus.Text += " Les filtres ont été réinitialisés pour afficher la sélection.";
     }
 
-    private void ClearCleanup_Click(object sender, RoutedEventArgs e) => CleanupGrid.SelectedItems.Clear();
+    private void ClearCleanup_Click(object sender, RoutedEventArgs e)
+    {
+        _changingCleanupSelection = true;
+        try
+        {
+            CleanupGrid.SelectedItems.Clear();
+            foreach (var row in CleanupReport.Rows) row.Selected = false;
+        }
+        finally { _changingCleanupSelection = false; }
+        UpdateCleanupSelection();
+    }
     private bool _changingCleanupSelection;
     private void CleanupGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (CleanupSelectionText is null || _changingCleanupSelection) return;
-        var selected = CleanupGrid.SelectedItems.Cast<CleanupCandidate>().ToList();
-        CleanupSelectionText.Text = $"{selected.Count} sélectionné(s) · {SizeFormatter.Format(selected.Sum(item => item.Size))}";
-        CleanButton.IsEnabled = selected.Count > 0 && !_scanning && !_busy;
+        UpdateCleanupSelection();
         CleanupDetails.Text = CleanupGrid.SelectedItem is CleanupCandidate candidate ? candidate.Reason + " " + candidate.Consequence : "Choisissez un élément pour comprendre les conséquences du nettoyage.";
     }
     private async void AnalyzeDuplicates_Click(object sender, RoutedEventArgs e)
@@ -585,6 +606,7 @@ public partial class MainWindow : Window
             CleanupActionStatus.Text = duplicates.Count == 0 ? "Recherche terminée : aucun doublon vérifié parmi les fichiers accessibles. Les emplacements protégés et cloud sont exclus." : $"{duplicates.Count:N0} copie(s) identique(s) vérifiée(s) · groupe Doublons vérifiés. Un exemplaire est conservé ; rien n’a été supprimé. Les filtres ont été réinitialisés.";
             if (duplicates.Unreadable > 0) CleanupActionStatus.Text += $" Analyse partielle : {duplicates.Unreadable:N0} élément(s) inaccessible(s).";
             if (duplicates.Excluded > 0) CleanupActionStatus.Text += $" {duplicates.Excluded:N0} emplacement(s) exclu(s) par les protections.";
+            CleanupGrid.BringIntoView();
         }
         catch (OperationCanceledException) { CleanupActionStatus.Text = "Recherche annulée. Aucun fichier modifié ; les précédents résultats sont conservés."; }
         catch (Exception error) { Diagnostics.Write("recherche-doublons", error); CleanupActionStatus.Text = "Recherche impossible : " + error.Message; }

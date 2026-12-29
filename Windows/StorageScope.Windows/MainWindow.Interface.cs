@@ -47,7 +47,7 @@ public partial class MainWindow
             Section.Overview => LargestFilesGrid.Items.Count,
             Section.Explorer => ExplorerGrid.Items.Count,
             Section.Categories => CategoryFilesGrid.Items.Count,
-            _ => CleanupGrid.Items.Count
+            _ => CleanupGrid.Items.Count + CleanupReport.VisibleCount
         };
         SectionSummary.Text = count == 0 ? CurrentSection switch
         {

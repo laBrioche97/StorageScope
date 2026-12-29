@@ -31,6 +31,9 @@ internal static class Program
         try
         {
             CudaTests.Run(_root, Test);
+            StorageMapTests.Run(_root, Test);
+            GuidedAnalysisTests.Run(_root, Test);
+            ExplorerParityTests.Run(_root, Test);
             Test("protected system and profile roots", () =>
             {
                 Check(DeletionSafetyPolicy.BlockReason(Path.GetPathRoot(_root)!) is not null);
@@ -418,6 +421,7 @@ internal static class Program
         window.Show();
         window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
         GuidedInterfaceTests.Run(window, _root, Test);
+        CleanupReportTests.Run(window, _root, destination, Test);
         NavigationAndEpicTests.Run(window, _root, Test);
         ExplorerCacheTests.Run(window, _root, destination, Test);
         VisibleUpdateAndStorageTests.Interface(_root, destination, Test);

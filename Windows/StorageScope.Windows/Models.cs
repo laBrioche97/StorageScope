@@ -31,10 +31,11 @@ public sealed record ScanEntry(
     StorageCategory Category)
 {
     public bool HasKnownSize { get; init; } = true;
+    public bool IsOnlineOnly { get; init; }
     public override string ToString() => Name;
-    public string DisplaySize => HasKnownSize ? SizeFormatter.Format(Size) : "Taille inconnue";
+    public string DisplaySize => IsOnlineOnly ? "En ligne uniquement" : HasKnownSize ? SizeFormatter.Format(Size) : "Taille inconnue";
     [System.Text.Json.Serialization.JsonIgnore]
-    public string IconGlyph => IsDirectory ? "\uE8B7" : CategoryVisuals.Glyph(Category);
+    public string IconGlyph => IsOnlineOnly ? "\uE753" : IsDirectory ? "\uE8B7" : CategoryVisuals.Glyph(Category);
     [System.Text.Json.Serialization.JsonIgnore]
     public Brush IconBrush => CategoryVisuals.Ink(Category);
     public string Type => IsDirectory ? "Dossier" : CategoryLabels.Name(Category);

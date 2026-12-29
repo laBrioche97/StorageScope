@@ -196,12 +196,41 @@
 
       <TabItem x:Name="CleanupTab" Header="Nettoyage conseillé" Tag="Cleanup">
         <Grid x:Name="CleanupLayout" Margin="12">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <StackPanel>
-            <TextBlock x:Name="CleanupIntro" Text="Choisissez ce que vous souhaitez retirer. Les documents et sauvegardes restent décochés." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="4,4,4,6"/>
-            <TextBlock x:Name="CleanupActionStatus" MaxHeight="52" TextWrapping="Wrap" Margin="4,6" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/><WrapPanel><Button x:Name="SelectRecommendedButton" Content="Sélectionner les temporaires reconnus" Click="SelectRecommended_Click"/><Button x:Name="ClearCleanupButton" Content="Tout décocher" Click="ClearCleanup_Click"/><Button x:Name="DuplicateButton" Content="Rechercher des doublons…" Click="AnalyzeDuplicates_Click"/></WrapPanel>
-          </StackPanel>
-          <DataGrid Grid.Row="1" x:Name="CleanupGrid" SelectionChanged="CleanupGrid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended">
+          <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <ScrollViewer x:Name="CleanupScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+          <StackPanel Margin="0,0,8,10">
+            <DockPanel>
+              <Button x:Name="CalculateCleanupButton" DockPanel.Dock="Right" Content="Calculer le nettoyage" Click="CalculateCleanup_Click" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentTextBrush}"/>
+              <TextBlock x:Name="CleanupIntro" Text="Découvrez ce qui remplit votre disque et ce que vous pouvez récupérer." TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="4"/>
+            </DockPanel>
+            <StackPanel x:Name="GuidedProgress" Margin="4,6,4,12" Visibility="Collapsed">
+              <DockPanel><Button Content="Annuler" DockPanel.Dock="Right" Click="CancelButton_Click"/><TextBlock x:Name="GuidedStep" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
+              <ProgressBar x:Name="GuidedBar" Height="6" Maximum="1" Margin="0,6"/>
+              <TextBlock Text="Lecture des tailles, des dates et des projets. Rien n’est modifié." Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+            </StackPanel>
+            <GroupBox x:Name="GuidedResult" Visibility="Collapsed">
+              <StackPanel>
+                <TextBlock x:Name="GuidedResultTitle" FontSize="17" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock x:Name="GuidedResultSpace" Margin="0,6" TextWrapping="Wrap"/>
+                <ItemsControl x:Name="GuidedFailures"><ItemsControl.ItemTemplate><DataTemplate>
+                  <TextBlock Text="{Binding}" TextWrapping="Wrap" Margin="0,0,0,6"/>
+                </DataTemplate></ItemsControl.ItemTemplate></ItemsControl>
+                <WrapPanel><Button Content="Voir la Corbeille…" Click="RecycleBin_Click"/><Button Content="Masquer le détail" Click="HideGuidedResult_Click"/></WrapPanel>
+              </StackPanel>
+            </GroupBox>
+            <local:CleanupReportView x:Name="CleanupReport" Visibility="Collapsed"/>
+            <TextBlock x:Name="RecognizedHeading" Text="Caches et fichiers reconnus" FontWeight="SemiBold" FontSize="19" Margin="4,14,4,6"/>
+            <WrapPanel>
+              <Button x:Name="SelectRecommendedButton" Content="Sélectionner les temporaires reconnus" Click="SelectRecommended_Click"/>
+              <Button x:Name="DuplicateButton" Content="Rechercher des doublons…" Click="AnalyzeDuplicates_Click"/>
+              <Button Content="Voir dans l’Explorateur" Click="RevealCleanup_Click">
+                <Button.Style><Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                  <Style.Triggers><DataTrigger Binding="{Binding SelectedItem,ElementName=CleanupGrid}" Value="{x:Null}"><Setter Property="IsEnabled" Value="False"/></DataTrigger></Style.Triggers>
+                </Style></Button.Style>
+              </Button>
+            </WrapPanel>
+            <TextBlock x:Name="CleanupActionStatus" MaxHeight="52" TextWrapping="Wrap" Margin="4,6" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+          <DataGrid x:Name="CleanupGrid" Height="250" SelectionChanged="CleanupGrid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended">
             <DataGrid.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><StackPanel Orientation="Horizontal" Margin="8,14,8,8"><TextBlock Text="{Binding Items[0].IconGlyph}" Foreground="{Binding Items[0].IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0"/><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/></StackPanel></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></DataGrid.GroupStyle>
             <DataGrid.Columns>
               <DataGridTemplateColumn Width="42"><DataGridTemplateColumn.CellTemplate><DataTemplate><CheckBox IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=DataGridRow}, Mode=TwoWay}" AutomationProperties.Name="Sélectionner cet élément"/></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn><DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Élément" Binding="{Binding Name}" Width="2*" MinWidth="180"/>
@@ -210,14 +239,16 @@
               <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Chemin" Binding="{Binding Path}" Width="3*"/>
             </DataGrid.Columns>
           </DataGrid>
-          <StackPanel Grid.Row="2">
-            <TextBlock x:Name="CleanupSelectionText" FontWeight="SemiBold" Margin="4,4,4,0"/>
             <TextBlock x:Name="CleanupDetails" MaxHeight="48" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="6"/>
-            <WrapPanel HorizontalAlignment="Right">
-            <Button Content="Examiner dans l’Explorateur" Click="RevealCleanup_Click"/>
-            <Button x:Name="CleanButton" Content="Examiner la sélection…" Click="TrashCleanup_Click" IsEnabled="False"/>
-            </WrapPanel>
           </StackPanel>
+          </ScrollViewer>
+          <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,0">
+            <DockPanel>
+              <Button x:Name="CleanButton" DockPanel.Dock="Right" Content="Vérifier la sélection…" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentTextBrush}" Click="TrashCleanup_Click" IsEnabled="False"/>
+              <Button x:Name="ClearCleanupButton" DockPanel.Dock="Right" Content="Tout décocher" Click="ClearCleanup_Click"/>
+              <TextBlock x:Name="CleanupSelectionText" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" Margin="4"/>
+            </DockPanel>
+          </Border>
         </Grid>
       </TabItem>
 

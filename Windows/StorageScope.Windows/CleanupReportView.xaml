@@ -1,0 +1,144 @@
+<UserControl x:Class="StorageScope.Windows.CleanupReportView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Foreground="{DynamicResource TextBrush}">
+  <UserControl.Resources>
+    <Style x:Key="Hint" TargetType="TextBlock">
+      <Setter Property="Foreground" Value="{DynamicResource MutedBrush}"/>
+      <Setter Property="TextWrapping" Value="Wrap"/>
+      <Setter Property="FontSize" Value="13"/>
+    </Style>
+    <Style x:Key="Question" TargetType="TextBlock" BasedOn="{StaticResource Hint}">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Margin" Value="0,8,0,2"/>
+    </Style>
+    <Style x:Key="SmallButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="MinHeight" Value="32"/>
+      <Setter Property="Padding" Value="10,4"/>
+    </Style>
+    <BooleanToVisibilityConverter x:Key="Visible"/>
+    <DataTemplate x:Key="Check">
+      <DockPanel Margin="0,2">
+        <TextBlock DockPanel.Dock="Left" FontFamily="Segoe MDL2 Assets" Margin="0,3,6,0">
+          <TextBlock.Style>
+            <Style TargetType="TextBlock">
+              <Setter Property="Text" Value="&#xE73E;"/>
+              <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+              <Style.Triggers>
+                <DataTrigger Binding="{Binding Level}" Value="Attention"><Setter Property="Text" Value="&#xE7BA;"/></DataTrigger>
+                <DataTrigger Binding="{Binding Level}" Value="Blocking"><Setter Property="Text" Value="&#xE72E;"/></DataTrigger>
+              </Style.Triggers>
+            </Style>
+          </TextBlock.Style>
+        </TextBlock>
+        <TextBlock Text="{Binding Text}" Style="{StaticResource Hint}"/>
+      </DockPanel>
+    </DataTemplate>
+  </UserControl.Resources>
+  <StackPanel>
+    <GroupBox>
+      <GroupBox.Header>
+        <StackPanel>
+          <TextBlock Text="Ce qui remplit votre PC" FontSize="19" FontWeight="SemiBold"/>
+          <TextBlock x:Name="MapSummary" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+        </StackPanel>
+      </GroupBox.Header>
+      <ItemsControl x:Name="MapRows">
+        <ItemsControl.ItemTemplate>
+          <DataTemplate>
+            <StackPanel Margin="0,3">
+              <Grid>
+                <Grid.ColumnDefinitions><ColumnDefinition Width="34"/><ColumnDefinition/><ColumnDefinition Width="26"/></Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Entry.Glyph}" FontFamily="Segoe MDL2 Assets" FontSize="19" Margin="2,4,0,0" Foreground="{DynamicResource MutedBrush}"/>
+                <StackPanel Grid.Column="1">
+                  <DockPanel>
+                    <TextBlock Text="{Binding Size}" DockPanel.Dock="Right" FontWeight="SemiBold" Margin="10,0,0,0"/>
+                    <TextBlock Text="{Binding Entry.Title}" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  </DockPanel>
+                  <ProgressBar Height="6" Margin="0,5" Maximum="1" Value="{Binding Share, Mode=OneWay}"/>
+                  <TextBlock Text="{Binding Entry.Explanation}" Style="{StaticResource Hint}"/>
+                </StackPanel>
+                <TextBlock Grid.Column="2" Visibility="{Binding CanOpen,Converter={StaticResource Visible}}" Margin="7,5,0,0" FontFamily="Segoe MDL2 Assets" Text="{Binding Chevron}"/>
+                <Button Grid.ColumnSpan="3" Click="ToggleMap_Click" AutomationProperties.Name="{Binding Description}" ToolTip="{Binding Description}"
+                        IsEnabled="{Binding CanOpen}" Background="Transparent" Margin="0" BorderBrush="Transparent" Padding="0"/>
+              </Grid>
+              <ItemsControl ItemsSource="{Binding Parts}" Visibility="{Binding Expanded,Converter={StaticResource Visible}}" Margin="34,4,14,0">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel>
+                      <Button DockPanel.Dock="Right" Content="Explorateur" Style="{StaticResource SmallButton}" Tag="{Binding Path}" Click="Reveal_Click"/>
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding DisplaySize}" Margin="8,0" VerticalAlignment="Center"/>
+                      <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}"/>
+                        <TextBlock Text="{Binding Note}" Style="{StaticResource Hint}"/>
+                      </StackPanel>
+                    </DockPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
+          </DataTemplate>
+        </ItemsControl.ItemTemplate>
+      </ItemsControl>
+    </GroupBox>
+    <TextBlock Text="Ce que vous pouvez récupérer" FontSize="19" FontWeight="SemiBold" Margin="4,14,4,4"/>
+    <TextBlock x:Name="FindingSummary" Style="{StaticResource Hint}" Margin="4,0,4,8"/>
+    <ItemsControl x:Name="Groups">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <GroupBox>
+            <GroupBox.Header>
+              <StackPanel>
+                <DockPanel>
+                  <TextBlock Text="{Binding Amount}" DockPanel.Dock="Right" Margin="10,0,0,0" FontWeight="SemiBold"/>
+                  <TextBlock Text="{Binding Title}" FontWeight="SemiBold" FontSize="16" TextWrapping="Wrap"/>
+                </DockPanel>
+                <TextBlock Text="{Binding Explanation}" Style="{StaticResource Hint}" Margin="0,4,0,0"/>
+              </StackPanel>
+            </GroupBox.Header>
+            <StackPanel>
+              <ItemsControl ItemsSource="{Binding Shown}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Border BorderThickness="0,1,0,0" BorderBrush="{DynamicResource BorderBrush}" Padding="0,10">
+                      <StackPanel>
+                        <DockPanel>
+                          <CheckBox DockPanel.Dock="Left" Margin="2,4,12,4" IsChecked="{Binding Selected,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}"
+                                    IsEnabled="{Binding Item.CanSelect}" AutomationProperties.Name="{Binding Item.Title}"/>
+                          <Button Content="{Binding DetailsLabel}" DockPanel.Dock="Right" Style="{StaticResource SmallButton}" Click="Details_Click"/>
+                          <TextBlock Text="{Binding Item.Candidate.DisplaySize}" DockPanel.Dock="Right" Margin="10,0" VerticalAlignment="Center"/>
+                          <StackPanel>
+                            <TextBlock Text="{Binding Item.Title}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold" ToolTip="{Binding Item.Title}"/>
+                            <TextBlock Text="{Binding Item.Path}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Item.Path}" FontSize="13" Foreground="{DynamicResource MutedBrush}"/>
+                            <ContentControl Content="{Binding Highlight}" ContentTemplate="{StaticResource Check}" Visibility="{Binding ShowHighlight,Converter={StaticResource Visible}}" Foreground="{DynamicResource TextBrush}"/>
+                          </StackPanel>
+                        </DockPanel>
+                        <Border Visibility="{Binding Expanded,Converter={StaticResource Visible}}" Background="{DynamicResource InputBrush}" CornerRadius="7" Margin="26,8,0,0" Padding="14,4,14,12">
+                          <StackPanel>
+                            <TextBlock Text="C’est quoi ?" Style="{StaticResource Question}"/>
+                            <TextBlock Text="{Binding Item.Summary}" TextWrapping="Wrap"/>
+                            <TextBlock Text="Si je le supprime ?" Style="{StaticResource Question}"/>
+                            <TextBlock Text="{Binding Item.Consequence}" TextWrapping="Wrap"/>
+                            <TextBlock Text="Pour le retrouver" Style="{StaticResource Question}"/>
+                            <TextBlock Text="{Binding Item.Recovery}" TextWrapping="Wrap"/>
+                            <TextBlock Text="Vérifications" Style="{StaticResource Question}"/>
+                            <ItemsControl ItemsSource="{Binding Item.Checks}" ItemTemplate="{StaticResource Check}"/>
+                            <WrapPanel Margin="0,6,0,0">
+                              <Button Content="Voir dans l’Explorateur" Tag="{Binding Item.Path}" Click="Reveal_Click"/>
+                              <Button Content="Explorer" Visibility="{Binding Item.IsDirectory,Converter={StaticResource Visible}}" Click="Explore_Click"/>
+                            </WrapPanel>
+                          </StackPanel>
+                        </Border>
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Button Content="{Binding MoreLabel}" Visibility="{Binding HasMore,Converter={StaticResource Visible}}" Click="More_Click"/>
+            </StackPanel>
+          </GroupBox>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

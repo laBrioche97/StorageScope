@@ -27,7 +27,17 @@ public partial class MainWindow
         _deviceSource?.AddHook(StorageMessage);
         _deviceRefresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
         _deviceRefresh.Tick += async (_, _) => { _deviceRefresh.Stop(); await RefreshDrivesAsync(); };
-        Closed += (_, _) => { _deviceRefresh.Stop(); _deviceSource?.RemoveHook(StorageMessage); };
+        _indexTimer.Tick += RefreshIndex;
+        _indexTimer.Start();
+        Closed += (_, _) =>
+        {
+            _deviceRefresh.Stop();
+            _deviceSource?.RemoveHook(StorageMessage);
+            _indexTimer.Stop();
+            _restoreIndex?.Cancel();
+            foreach (var watch in _watches.Values) watch.Dispose();
+            _watches.Clear();
+        };
     }
     private IntPtr StorageMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam, ref bool handled)
     {
@@ -51,8 +61,22 @@ public partial class MainWindow
             StorageChoices.ItemsSource = drives;
         }
         finally { _refreshingDrives = false; }
-        if (_storageIdentity is not null && !drives.Any(drive => drive.Identity == _storageIdentity))
+        foreach (var (identity, watch) in _watches.ToArray())
+            if (!drives.Any(item => item.Identity == identity && item.Root == watch.Root))
+            {
+                watch.Dispose();
+                _watches.Remove(identity);
+                _autoScanAttempts.Remove(watch.Root);
+            }
+        foreach (var (identity, result) in _storageResults.ToArray())
+            if (!drives.Any(item => item.Identity == identity && item.Root == result.Root))
+            {
+                _storageResults.Remove(identity);
+                _autoScanAttempts.Remove(result.Root);
+            }
+        if (_storageIdentity is not null && !drives.Any(drive => drive.Identity == _storageIdentity && drive.Root == previous?.Root))
         {
+            if (previous is not null) _autoScanAttempts.Remove(previous.Root);
             _storageIdentity = null;
             InvalidateStorageReads(); ClearResults();
             ShowStorageChooser("Le stockage actif a été déconnecté. Choisissez un autre stockage.");
@@ -63,7 +87,14 @@ public partial class MainWindow
     private void InvalidateStorageReads(bool cancelScan = true)
     {
         ++_storageGeneration;
-        if (cancelScan) { ++_volumeGeneration; _scanCancellation?.Cancel(); }
+        _restoreIndex?.Cancel();
+        if (cancelScan)
+        {
+            ++_volumeGeneration;
+            _scanCancellation?.Cancel();
+            _restoredNavigation = _lostEvents = false;
+            _savedNavigation = null;
+        }
         _browseCancellation?.Cancel(); _bubbleCancellation?.Cancel();
         ++_browseGeneration; ++_bubbleGeneration;
         SetNavigationPending(false); SetExplorerLoading(false);
@@ -102,7 +133,6 @@ public partial class MainWindow
         if (_busy) { ScanStatusText.Text = "Terminez l’opération en cours avant de changer de stockage."; return; }
         if (!DrivePicker.Items.OfType<DriveChoice>().Any(item => item.Identity == drive.Identity)) return;
         var previousIdentity = _storageIdentity;
-        if (_result is not null && previousIdentity is not null) _storageResults[previousIdentity] = _result;
         InvalidateStorageReads(cancelScan: previousIdentity != drive.Identity);
         var generation = _storageGeneration;
         _storageIdentity = drive.Identity;
@@ -114,17 +144,23 @@ public partial class MainWindow
         _sectionFilters[Section.Explorer] = new();
         if (CurrentSection == Section.Explorer) ResetFilters_Click(this, new());
         if (previousIdentity != drive.Identity) ClearResults();
-        if (_storageResults.TryGetValue(drive.Identity, out var cached))
+        if (_result is null && !_scanning && _storageResults.TryGetValue(drive.Identity, out var cached) && cached.Root == drive.Root)
         {
-            _result = cached;
-            var index = await Task.Run(() => new FolderIndex(cached));
-            if (generation != _storageGeneration || _closing) return;
+            _watches.TryGetValue(drive.Identity, out var watch);
+            var index = watch?.Index ?? await Task.Run(() => new FolderIndex(cached));
+            if (generation != _storageGeneration || _closing || _scanning) return;
             _folderIndex = index;
+            _result = cached;
+            _lostEvents = watch is null || watch.Missed;
+            PopulateResult(cached);
         }
+        else if (_folderIndex is null && _result is null) await RestoreNavigationAsync(drive, generation);
+        if (_closing || generation != _storageGeneration) return;
         UpdateVolumeHeader();
         ScanStatusText.Text = "Racine du stockage ouverte · historique et filtres de l’explorateur réinitialisés.";
         await BrowseAsync(drive.Root);
         if (generation == _storageGeneration && !_choosingStorage) EnsureBubbleAnalysis();
+        if (generation == _storageGeneration) EnsureGuidedAnalysis();
     }
 }
 

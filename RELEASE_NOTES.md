@@ -1,10 +1,9 @@
-# StorageScope 3.8.0
+# StorageScope 3.8.1
 
-- Mac : la page « Nettoyage conseillé » vous guide. Elle montre ce qui remplit votre Mac, puis ce que vous pouvez récupérer. Pour chaque élément, elle explique ce que c’est, ce que vous perdriez et comment le retrouver.
-- Rien n’est coché d’avance. Un élément utilisé par un programme ouvert, synchronisé avec un cloud, ou un projet dont le travail n’est pas envoyé en ligne est bloqué. Chaque élément est revérifié juste avant d’aller à la Corbeille, et l’espace libre est affiché avant et après.
-- Mac : les dossiers dont le nom contient un accent ne s’affichent plus vides. Une analyse déjà enregistrée est réparée à la première ouverture ; sur un disque où trop de dossiers sont concernés, une nouvelle analyse est proposée.
-- Mac : la reprise des changements est plus rapide sur un disque très rempli, et ne reste plus bloquée sur un disque externe. Un changement récent peut apparaître avec deux minutes de délai au plus.
-- Mac : les dossiers restés dans iCloud sont affichés sans jamais être téléchargés.
-- Windows : aucun changement de fonctionnement. Le numéro de version suit celui du Mac.
+- Sous Windows, « Nettoyage conseillé » montre ce qui remplit votre PC. Ouvrez une catégorie pour repérer les plus gros dossiers, puis consultez « Détails » pour savoir ce que vous pouvez récupérer et comment restaurer un élément.
+- Rien n’est coché d’avance. Avant la mise à la Corbeille, StorageScope revérifie les éléments choisis et signale les fichiers modifiés, utilisés ou protégés. Le bilan affiche l’espace libre avant et après.
+- Les copies Git, les disques Docker et les émulateurs Android restent en lecture seule. Des conseils expliquent comment les examiner dans leurs outils respectifs.
+- L’explorateur Windows retrouve les tailles enregistrées par disque pendant la nouvelle analyse, actualise les dossiers modifiés en arrière-plan et distingue les noms accentués. Les éléments en ligne uniquement restent visibles sans téléchargement.
+- Sur Mac, cette version conserve les fonctions de la 3.8.0.
 
 Apple Silicon, macOS 14 minimum. Le paquet Mac reste une version de test sans Developer ID ni notarisation ; Windows reste sans Authenticode. Les mises à jour sont authentifiées et vérifiées. Aucun paquet Intel n’est publié.

@@ -17,7 +17,8 @@ public sealed class ScanService
     private static async Task<ScanResult> ScanCoreAsync(string root, IProgress<ScanProgress> progress, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
-        root = Path.GetFullPath(root);
+        root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        ExplorerPaths.RequireLocal(root);
         var drive = new DriveInfo(Path.GetPathRoot(root)!);
         var expectedBytes = Math.Max(1, drive.TotalSize - drive.AvailableFreeSpace);
         var categoryBytes = new long[Enum.GetValues<StorageCategory>().Length];
@@ -74,13 +75,14 @@ public sealed class ScanService
             IgnoreInaccessible = false,
             RecurseSubdirectories = false,
             ReturnSpecialDirectories = false,
-            AttributesToSkip = FileAttributes.ReparsePoint | FileAttributes.Offline | (FileAttributes)0x00400000 | (FileAttributes)0x00040000
+            AttributesToSkip = ExplorerPaths.Remote
         };
 
         var rootLargest = new List<ScanEntry>();
         try
         {
-            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", options)) AccountFile(file, rootLargest);
+            foreach (var file in new DirectoryInfo(root).EnumerateFiles("*", options))
+                if (!ExplorerPaths.IsLink(file.FullName, file.Attributes)) AccountFile(file, rootLargest);
         }
         catch (Exception error) when (error is UnauthorizedAccessException or IOException) { Interlocked.Increment(ref errors); }
         largestFiles.Add(rootLargest);
@@ -91,7 +93,7 @@ public sealed class ScanService
             foreach (var directory in new DirectoryInfo(root).EnumerateDirectories("*", options))
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                roots.Add(directory);
+                if (!SkipDirectory(directory)) roots.Add(directory);
             }
         }
         catch (Exception error) when (error is UnauthorizedAccessException or IOException) { Interlocked.Increment(ref errors); }
@@ -168,6 +170,7 @@ public sealed class ScanService
             {
                 foreach (var file in directory.EnumerateFiles("*", options))
                 {
+                    if (ExplorerPaths.IsLink(file.FullName, file.Attributes)) continue;
                     accountFile(file, largest);
                     long length;
                     try { length = Math.Max(0, file.Length); } catch { length = 0; }
@@ -176,7 +179,7 @@ public sealed class ScanService
                 foreach (var child in directory.EnumerateDirectories("*", options))
                 {
                     token.ThrowIfCancellationRequested();
-                    stack.Push((child, false));
+                    if (!SkipDirectory(child)) stack.Push((child, false));
                 }
             }
             catch (Exception error) when (error is UnauthorizedAccessException or IOException or System.Security.SecurityException)
@@ -189,6 +192,9 @@ public sealed class ScanService
         return new BranchResult(sizes, largest);
     }
 
+    internal static bool SkipDirectory(DirectoryInfo directory) =>
+        string.Equals(directory.FullName, ExplorerIndexStore.DefaultDirectory, StringComparison.OrdinalIgnoreCase)
+        || ExplorerPaths.IsLink(directory.FullName, directory.Attributes);
     private static long AddSafe(long left, long right) => left > long.MaxValue - right ? long.MaxValue : left + right;
     private static DateTime? SafeModified(FileInfo info) { try { return info.LastWriteTime; } catch { return null; } }
 }

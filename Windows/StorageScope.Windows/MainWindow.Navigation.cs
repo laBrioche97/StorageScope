@@ -1,5 +1,4 @@
 using System.IO;
-using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -20,7 +19,7 @@ public partial class MainWindow
     private string? _explorerNavigationError;
     private Point _navigationAnchor = new(.5, .5);
     private DispatcherTimer? _loadingDelay;
-    private string NavigationKey(string path) => (_storageIdentity ?? (DrivePicker.SelectedItem as DriveChoice)?.Identity ?? "preview") + "|" + (_folderIndex is null ? 0 : RuntimeHelpers.GetHashCode(_folderIndex)) + "|" + Path.GetFullPath(path).TrimEnd('\\');
+    private string NavigationKey(string path) => (_storageIdentity ?? (DrivePicker.SelectedItem as DriveChoice)?.Identity ?? "preview") + "|" + _volumeGeneration + "|" + Path.GetFullPath(path).TrimEnd('\\');
     private string NavigationLayout => $"{Math.Round(BubbleCanvas.ActualWidth / 16)}:{Math.Round(BubbleCanvas.ActualHeight / 16)}:{VisualTreeHelper.GetDpi(BubbleCanvas).DpiScaleX}:{_bubbleMode}";
     private static ScrollViewer? GridScroll(DependencyObject parent)
     {
@@ -100,7 +99,7 @@ public partial class MainWindow
             Mark("restore");
             var frame = snapshot.Frame;
             DirectFilesButton.Content = $"Fichiers dans ce dossier{(frame?.DirectFiles is long direct ? " · " + (frame.Partial ? "estimation " : "") + SizeFormatter.Format(direct) : "")} — Voir la liste";
-            BubbleStatus.Text = frame?.Total is long bytes ? $"{path} · {SizeFormatter.Format(bytes)} identifiés" + (frame.Partial ? " · analyse partielle" : "") : $"{path} · Tailles inconnues : analysez le disque pour compléter les bulles.";
+            BubbleStatus.Text = frame?.Total is long bytes ? $"{path} · {SizeFormatter.Format(bytes)} identifiés" + (frame.Partial ? " · analyse partielle" : "") + IndexStatus : $"{path} · Tailles inconnues : analysez le disque pour compléter les bulles.";
             BubbleEmptyState.Visibility = frame is null || frame.Circles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             Motion.Swap(ExplorerSplit, ExplorerTransitionSnapshot, previous, back, anchor);
             Mark("transition");
@@ -110,7 +109,7 @@ public partial class MainWindow
             if (cached is not null) {
                 if (!Current()) return; Publish(cached, true);
             }
-            var entries = await ReadExplorerDirectory(path, _result?.DirectorySizes, cancellation.Token);
+            var entries = await ReadExplorerDirectory(path, index?.Sizes ?? _result?.DirectorySizes, cancellation.Token);
             if (!Current()) return;
             if (cached is not null && cached.Layout == layout && cached.Entries.SequenceEqual(entries)) return;
             var fresh = await Task.Run(() => ExplorerViewSnapshot.Create(entries, ExplorerShowsGraph ? Build(entries) : null, layout, cached?.Selection ?? [], cached?.Scroll ?? 0), cancellation.Token);
@@ -123,7 +122,8 @@ public partial class MainWindow
             if (Current()) {
                 Diagnostics.Write("lecture-dossier", error); BubbleStatus.Text = "Dossier inaccessible : " + error.Message;
                 if (cached is not null) { _allExplorerItems.Clear(); _explorer.Clear(); _folderFrame = null; BubbleCanvas.Children.Clear(); }
-                _explorerNavigationError = "Ce dossier n’a pas pu être lu. Revenez au dossier parent ou réessayez.";
+                _explorerNavigationError = error is IOException && error.Message.Contains("en ligne uniquement", StringComparison.Ordinal)
+                    ? error.Message : "Ce dossier n’a pas pu être lu. Revenez au dossier parent ou réessayez.";
                 BubbleEmptyState.Text = _explorerNavigationError; BubbleEmptyState.Visibility = Visibility.Visible;
             }
         }

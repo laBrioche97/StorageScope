@@ -2,7 +2,7 @@
 
 StorageScope est une application native pour **macOS et Windows**, locale et sans télémétrie, qui répond à une question simple : **qu’est-ce qui occupe réellement le stockage de cet ordinateur ?**
 
-La version 3.6 propose une application SwiftUI sur macOS et une application WPF autonome sur Windows. Elle analyse les fichiers accessibles, classe tout l’espace identifié, agrège les dossiers, permet une exploration exhaustive et ne modifie que les éléments explicitement confirmés.
+La version 3.8.1 propose une application SwiftUI sur macOS et une application WPF autonome sur Windows. Elle analyse les fichiers accessibles, classe tout l’espace identifié, agrège les dossiers, permet une exploration exhaustive et ne modifie que les éléments explicitement confirmés.
 
 ## Installer StorageScope 3
 
@@ -160,6 +160,16 @@ La progression légère est séparée des résultats :
 Un pourcentage exact exigerait de parcourir le disque une première fois uniquement pour compter les éléments, doublant le coût. La première analyse affiche donc une vraie barre d’activité indéterminée. À partir de la seconde analyse du même volume, l’application affiche une estimation fondée sur le nombre d’éléments du scan précédent, plafonnée à 99 % jusqu’à la fin et explicitement présentée comme une estimation.
 
 Le benchmark inclus crée 5 000 fichiers temporaires. Lors de la dernière validation, il atteint environ **7 500 fichiers/s**. Le débit réel varie selon les permissions, iCloud/File Provider, la latence du disque et la structure des dossiers.
+
+## Nettoyage guidé sous Windows
+
+Dans **Nettoyage conseillé**, cliquez sur **Calculer le nettoyage**. StorageScope utilise la dernière analyse du disque ou en démarre une. La carte répartit les dossiers par usage. Ouvrez une ligne pour voir ses huit plus gros dossiers. Les tailles logiques peuvent différer de l’espace réellement occupé, notamment avec les fichiers compressés.
+
+Les suggestions expliquent les conséquences d’un déplacement et les moyens de récupérer l’élément. Les copies de projets Git restent protégées. Les disques Docker et les émulateurs Android se gèrent avec leurs outils respectifs. Pour Conda, seules les archives téléchargées sont proposées, les dossiers extraits pouvant être partagés entre plusieurs environnements.
+
+Rien n’est sélectionné au départ. **Vérifier la sélection** rassemble les suggestions et les fichiers reconnus, sans compter deux fois le contenu d’un dossier. StorageScope vérifie leur identité, leurs protections et les fichiers ouverts avant de les confier à la Corbeille Windows. Le bilan mesure l’espace libre avant et après. Le vidage de la Corbeille exige une confirmation distincte.
+
+Les tailles des dossiers sont enregistrées par volume dans `%LOCALAPPDATA%\StorageScope\ExplorerIndex`. Au redémarrage, l’explorateur réaffiche cette carte pendant la vérification du disque. Pendant la session, les changements signalés par Windows sont regroupés et répercutés dans les dossiers parents. Si le suivi est incomplet, relancez l’analyse. Les autorisations de nettoyage ne sont jamais restaurées à partir de cet index.
 
 ## Nettoyage guidé (Mac)
 
