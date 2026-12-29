@@ -43,7 +43,7 @@ final class GuidedCleanupModel: ObservableObject {
         message = ""; selectedIDs.removeAll()
         progress = GuidedCleanupProgress(step: "Ouverture de l’analyse enregistrée…", fraction: 0)
         app.guidedIsWorking = true
-        let installed = Set(["com.docker.docker", "com.apple.dt.Xcode"].filter(Self.isInstalled))
+        let installed = Set(["com.docker.docker", "com.apple.dt.Xcode"].filter { Self.isInstalled($0) })
         let environment = GuidedCleanupEnvironment(home: DeletionSafetyPolicy.currentHomeURL, systemRoot: URL(fileURLWithPath: "/"),
             isApplicationInstalled: { installed.contains($0) }, openFiles: { OpenFileInspector.snapshot() })
         analysis = Task { [weak self] in
