@@ -123,7 +123,7 @@ struct EmptyTrashView: View {
                 HStack(spacing: 18) {
                     metric("Supprimés", value: deleted.formatted())
                     metric("Échecs", value: failed.formatted())
-                    metric("Gain mesuré", value: result.measuredAvailableBytesGain.map(ByteCountFormatter.storage.string(fromByteCount:)) ?? "Actualisation en cours")
+                    metric("Gain mesuré", value: result.measuredAvailableBytesGain.map(StorageAmount.label) ?? "Actualisation en cours")
                 }
                 Text("\(result.inventoryWasPartial ? "Taille des éléments mesurés supprimés" : "Borne haute supprimée") : \(StorageAmount.label(result.deletedBytesUpperBound)). Le gain mesuré du volume reste la valeur de référence.")
                     .foregroundStyle(.secondary)
