@@ -120,6 +120,11 @@ func testJournalPlanningAndIdentity() throws {
     let batch = JournalBatch(source: 0, changes: [JournalChange(path: "Users/example/docs/a.txt", flags: flags, id: 51), JournalChange(path: "Users/example/docs/b.txt", flags: flags, id: 52)])
     let replacements = try PersistentScanSynchronizer.replacements(for: batch, checkpoint: checkpoint, root: root)
     try expect(replacements.count == 1 && replacements[0].directory.path == "/Users/example/docs" && !replacements[0].recursive, "Deux fichiers voisins ne doivent pas relancer une analyse récursive du stockage")
+    let disk = URL(fileURLWithPath: "/Volumes/Disque")
+    let external = JournalCheckpoint(rootFingerprint: "disque", sources: [JournalSource(device: 2, uuid: "journal-b", mountPath: disk.path, watchPath: "/", cursor: 50)])
+    let mounted = JournalBatch(source: 0, changes: [JournalChange(path: "", flags: 0, id: 51), JournalChange(path: "/", flags: UInt32(kFSEventStreamEventFlagItemXattrMod), id: 52), JournalChange(path: "photo.jpg", flags: flags, id: 53)])
+    let above = try PersistentScanSynchronizer.replacements(for: mounted, checkpoint: external, root: disk)
+    try expect(above.map(\.directory.path) == [disk.path] && !above[0].recursive, "Un événement sur la racine d’un disque relit cette racine, jamais le dossier qui la contient : \(above.map(\.directory.path))")
     let coalesced = PersistentScanSynchronizer.coalesce([TreeReplacement(directory: root, recursive: true), TreeReplacement(directory: root.appendingPathComponent("child"), recursive: false)])
     try expect(coalesced.count == 1, "Un sous-arbre ne doit pas être relu plusieurs fois")
     func folder(_ path: String, _ recursive: Bool = false) -> TreeReplacement { TreeReplacement(directory: URL(fileURLWithPath: path), recursive: recursive) }

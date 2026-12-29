@@ -366,10 +366,12 @@ public actor DirectoryIndexStore {
     }
 
     func validatePath(_ path: String) throws {
+        guard contains(path) else { throw DirectoryIndexError.outsideRoot(path: path, root: root.path) }
+    }
+
+    nonisolated func contains(_ path: String) -> Bool {
         let rootPath = root.path
-        guard rootPath == "/" || path == rootPath || path.hasPrefix(rootPath + "/") else {
-            throw DirectoryIndexError.outsideRoot(path: path, root: rootPath)
-        }
+        return rootPath == "/" || path == rootPath || path.hasPrefix(rootPath + "/")
     }
 
     func requireDatabase() throws -> OpaquePointer {

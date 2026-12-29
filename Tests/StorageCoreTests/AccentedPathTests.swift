@@ -144,6 +144,22 @@ private final class RawIndex {
         return changed
     }
 
+    /// Puts back what an external disk kept after its journal named its own root: the folder
+    /// above it waits to be read, which no update can do, and folder totals were lost.
+    func restoreFolderAbove(_ root: String) throws {
+        let above = (root as NSString).deletingLastPathComponent
+        guard let saved = try rows("SELECT value FROM metadata WHERE key = 'tree_state'").first?.first,
+              var state = try JSONSerialization.jsonObject(with: Data(saved.utf8)) as? [String: Any], var snapshot = state["snapshot"] as? [String: Any],
+              var progress = snapshot["progress"] as? [String: Any] else { throw ValidationError.failed("État enregistré illisible") }
+        state["pending"] = [["directory": URL(fileURLWithPath: above, isDirectory: true).absoluteString, "recursive": true] as [String: Any]]
+        snapshot["issues"] = [["id": UUID().uuidString, "path": above, "message": "Le dossier n’est plus accessible ou a été remplacé.", "isPermissionError": true] as [String: Any]]
+        progress["permissionErrors"] = 1
+        snapshot["progress"] = progress; state["snapshot"] = snapshot
+        let text = String(decoding: try JSONSerialization.data(withJSONObject: state), as: UTF8.self).replacingOccurrences(of: "'", with: "''")
+        _ = try rows("UPDATE metadata SET value = '\(text)' WHERE key = 'tree_state'")
+        _ = try rows("UPDATE directories SET logical_size = 0, allocated_size = 0")
+    }
+
     /// Both tables must name one folder with the same bytes.
     func expectOneForm(_ step: String) throws {
         let orphans = try rows("SELECT path FROM tree_items WHERE is_directory = 0 AND parent_path NOT IN (SELECT path FROM directories)")
@@ -195,11 +211,16 @@ func testAccentedFoldersInIndex() async throws {
 }
 
 func testAccentedFoldersInSavedIndex() async throws {
+    for step in ["Ancien index", "Ancien index d’un disque externe"] { try await repairSavedIndex(step, folderAboveWaits: step.hasSuffix("externe")) }
+}
+
+private func repairSavedIndex(_ step: String, folderAboveWaits: Bool) async throws {
     try await withAccentedTree { tree, volumeID, database in
         let root = URL(fileURLWithPath: tree.root), raw = try RawIndex(database)
         let ghost = tree.path(AccentedTree.composed + "/disparu.bin")
         let changed = try raw.restoreDiskSpelling(of: tree, ghost: ghost)
         try expect(changed == 17, "L’index de départ doit reprendre l’écriture du disque : \(changed) lignes")
+        if folderAboveWaits { try raw.restoreFolderAbove(tree.root) }
         let store = try DirectoryIndexStore(volumeID: volumeID, root: root)
         let composed = URL(fileURLWithPath: tree.path(AccentedTree.composed))
         let before = try await store.indexedChildren(of: composed)
@@ -213,8 +234,9 @@ func testAccentedFoldersInSavedIndex() async throws {
         let state = try await awaitSynchronizedTree(root: root, volumeID: volumeID, expectedLogicalBytes: try tree.total()) {
             try await store.treeState()?.pending.isEmpty == true
         }
-        try await tree.verify(store, state: state, "Ancien index")
-        try raw.expectOneForm("Ancien index")
+        try await tree.verify(store, state: state, step)
+        try raw.expectOneForm(step)
+        try expect(state.snapshot.issues.isEmpty && state.snapshot.progress.permissionErrors == 0, "\(step) : aucun emplacement inaccessible ne doit rester annoncé : \(state.snapshot.issues.map(\.path))")
         try expect(state.snapshot.scanID == scanID, "La réparation ne relance pas d’analyse complète")
         let done = try await store.unifyPathKeys(limit: 0)
         try expect(done, "Un index réparé n’est pas parcouru une seconde fois")

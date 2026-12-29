@@ -164,7 +164,12 @@ extension DirectoryIndexStore {
 
     public func treeState() throws -> TreeIndexState? {
         guard let value = try metadataValue("tree_state"), let data = value.data(using: .utf8) else { return nil }
-        return try JSONDecoder().decode(TreeIndexState.self, from: data)
+        let state = try JSONDecoder().decode(TreeIndexState.self, from: data)
+        guard state.pending.contains(where: { !contains($0.directory.path) }) else { return state }
+        // Up to 3.7.2, an external disk could wait for the folder that contains it. No update
+        // can read that folder, and it hid every folder waiting inside the disk.
+        let pending = state.pending.map { contains($0.directory.path) ? $0 : TreeReplacement(directory: root, recursive: false) }
+        return TreeIndexState(generation: state.generation, checkpoint: state.checkpoint, snapshot: state.snapshot, synchronizedAt: state.synchronizedAt, pending: PersistentScanSynchronizer.coalesce(pending))
     }
 
     private func saveTreeState(_ state: TreeIndexState) throws {
@@ -317,7 +322,7 @@ extension DirectoryIndexStore {
             var completed = DirtyFolders()
             completed.insert(replacements)
             let unresolvedCandidates = old.snapshot.issues.filter { issue in
-                if completed.covers(issue.path, recursive: false) { return false }
+                if !contains(issue.path) || completed.covers(issue.path, recursive: false) { return false }
                 let url = URL(fileURLWithPath: issue.path)
                 return !completed.contains(url.deletingLastPathComponent().path) || ScanPathPolicy.identity(url)?.fileType == UInt16(S_IFDIR)
             } + issues

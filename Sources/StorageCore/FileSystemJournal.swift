@@ -275,7 +275,7 @@ public enum PersistentScanSynchronizer {
                             if historyDone {
                                 // Permission failures are retried without discarding their old tree.
                                 paths += state.pending
-                                paths += state.snapshot.issues.filter(\.isPermissionError).map { issue in
+                                paths += state.snapshot.issues.filter { $0.isPermissionError && store.contains($0.path) }.map { issue in
                                     let url = URL(fileURLWithPath: issue.path)
                                     if let identity = ScanPathPolicy.identity(url), identity.fileType == UInt16(S_IFREG) { return TreeReplacement(directory: url.deletingLastPathComponent(), recursive: false) }
                                     return TreeReplacement(directory: url, recursive: true)
@@ -365,7 +365,9 @@ public enum PersistentScanSynchronizer {
             let isDirectory = change.flags & UInt32(kFSEventStreamEventFlagItemIsDir) != 0
             let recursive = change.flags & UInt32(kFSEventStreamEventFlagMustScanSubDirs) != 0 || isDirectory && change.flags & UInt32(kFSEventStreamEventFlagItemCreated | kFSEventStreamEventFlagItemRemoved | kFSEventStreamEventFlagItemRenamed) != 0
             if recursive, path.path == root.path, change.flags & UInt32(kFSEventStreamEventFlagMustScanSubDirs) != 0 { throw DirectoryIndexError.unavailable }
-            result.append(TreeReplacement(directory: recursive || isDirectory ? path : path.deletingLastPathComponent(), recursive: recursive))
+            // A disk being mounted names its own root, whose parent is outside the index.
+            let isFolder = recursive || isDirectory || path.path == root.path
+            result.append(TreeReplacement(directory: isFolder ? path : path.deletingLastPathComponent(), recursive: recursive))
         }
         return coalesce(result)
     }
