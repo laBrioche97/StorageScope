@@ -90,8 +90,8 @@ struct NativeApplicationsTable: NSViewRepresentable {
         }
         func numberOfRows(in tableView: NSTableView) -> Int { rows.count }
         func tableView(_ tableView: NSTableView, rowViewForRow row: Int) -> NSTableRowView? {
-            let id = NSUserInterfaceItemIdentifier("InventoryRow")
-            let view = tableView.makeView(withIdentifier: id, owner: nil) as? InventoryRow ?? InventoryRow()
+            let id = NSUserInterfaceItemIdentifier("WorkspaceTableRow")
+            let view = tableView.makeView(withIdentifier: id, owner: nil) as? WorkspaceTableRow ?? WorkspaceTableRow()
             view.identifier = id
             return view
         }
@@ -180,7 +180,7 @@ struct NativeApplicationsTable: NSViewRepresentable {
     }
 }
 
-@MainActor private final class InventoryRow: NSTableRowView {
+@MainActor class WorkspaceTableRow: NSTableRowView {
     override var interiorBackgroundStyle: NSView.BackgroundStyle {
         NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast ? super.interiorBackgroundStyle : .normal
     }

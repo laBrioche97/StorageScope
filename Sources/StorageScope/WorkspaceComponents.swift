@@ -26,13 +26,20 @@ struct WorkspaceButton: ButtonStyle {
     var prominent = false
     var plain = false
     var compact = false
+    var menu = false
 
     func makeBody(configuration: Configuration) -> some View {
         let shape = RoundedRectangle(cornerRadius: 8, style: .continuous)
         let border: Color = contrast == .increased ? .secondary : AppTheme.line(scheme)
-        configuration.label
+        HStack(spacing: 7) {
+            configuration.label
+            if menu {
+                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+        }
             .font(.system(size: 13, weight: prominent ? .semibold : .medium))
-            .lineLimit(1).padding(.horizontal, compact ? 9 : 12).frame(height: compact ? 30 : 34)
+            .lineLimit(1).padding(.horizontal, compact ? 9 : 12).frame(height: compact ? (menu ? 32 : 30) : 34)
             .foregroundStyle(prominent ? .white : Color.primary)
             .background(prominent ? AppTheme.accent : plain ? .clear : AppTheme.surface(scheme), in: shape)
             .overlay(shape.strokeBorder(prominent || plain ? .clear : border).allowsHitTesting(false))
@@ -102,7 +109,7 @@ struct WorkspaceMenu<Content: View>: View {
             Label(title, systemImage: icon)
                 .labelStyle(.titleAndIcon)
         }
-        .menuStyle(.button).buttonStyle(WorkspaceButton(compact: true)).menuIndicator(.visible)
+        .menuStyle(.button).buttonStyle(WorkspaceButton(compact: true, menu: true)).menuIndicator(.hidden)
         .fixedSize(horizontal: true, vertical: false)
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(active ? AppTheme.emphasis(scheme) : .clear)
             .allowsHitTesting(false))
@@ -146,5 +153,16 @@ struct SidebarDisk: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading).padding(14).workspaceSurface(12)
         .accessibilityElement(children: .combine)
+    }
+}
+
+struct WorkspaceGroupStyle: GroupBoxStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            configuration.label.font(.headline)
+            configuration.content
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12).workspaceSurface()
     }
 }

@@ -22,25 +22,43 @@ public partial class MainWindow
     {
         if (!_viewsReady || SectionNavigation.SelectedItem is not ListBoxItem selected) return;
         MainTabs.SelectedItem = MainTabs.Items.OfType<TabItem>().FirstOrDefault(tab => Equals(tab.Tag, selected.Tag));
+        CloseNavigationOverlay();
     }
+
+    private bool _overlayOpen;
     private void ToggleNavigation_Click(object sender, RoutedEventArgs e)
     {
-        _navigationCollapsed = !_navigationCollapsed;
+        if (ActualWidth < 950) _overlayOpen = !_overlayOpen;
+        else _navigationCollapsed = !_navigationCollapsed;
+        UpdateResponsiveColumns();
+        if (_overlayOpen) ((ListBoxItem)SectionNavigation.SelectedItem)?.Focus();
+    }
+    private void DismissNavigation(object sender, System.Windows.Input.MouseButtonEventArgs e) => CloseNavigationOverlay();
+    private void CloseNavigationOverlay()
+    {
+        if (!_overlayOpen) return;
+        _overlayOpen = false;
         UpdateNavigationLayout();
+        NavigationToggle.Focus();
     }
     private void UpdateNavigationLayout()
     {
         if (SectionNavigation is null) return;
-        var compact = _navigationCollapsed || ActualWidth < 1050;
-        NavigationColumn.Width = new GridLength(compact ? 64 : 190);
-        foreach (var item in SectionNavigation.Items.OfType<ListBoxItem>())
-            if (item.Content is StackPanel panel && panel.Children.Count > 1)
-                panel.Children[1].Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+        var compact = ActualWidth < 950;
+        if (!compact) _overlayOpen = false;
+        var pinned = !compact && !_navigationCollapsed;
+        NavigationColumn.Width = new GridLength(pinned ? 217 : 0);
+        NavigationPanel.Visibility = pinned || _overlayOpen ? Visibility.Visible : Visibility.Collapsed;
+        NavigationBackdrop.Visibility = _overlayOpen ? Visibility.Visible : Visibility.Collapsed;
     }
+
     private void RefreshSectionHeading()
     {
         if (SectionHeading is null) return;
-        SectionHeading.Text = (MainTabs.SelectedItem as TabItem)?.Header?.ToString() ?? "Applications et jeux";
+        var choosing = CurrentSection == Section.Explorer && _choosingStorage;
+        var apps = CurrentSection == Section.Applications;
+        SectionHeading.Visibility = SectionSummary.Visibility = Visibility.Visible;
+        SectionHeading.Text = choosing ? "Choisir un stockage" : (MainTabs.SelectedItem as TabItem)?.Header?.ToString() ?? "Applications et jeux";
         var count = CurrentSection switch
         {
             Section.Applications => ApplicationsGrid.Items.Count,
@@ -49,19 +67,53 @@ public partial class MainWindow
             Section.Categories => CategoryFilesGrid.Items.Count,
             _ => CleanupGrid.Items.Count + CleanupReport.VisibleCount
         };
-        SectionSummary.Text = count == 0 ? CurrentSection switch
+        var drive = DrivePicker.SelectedItem as DriveChoice;
+        var available = drive is null ? "" : drive.VolumeLabel + " · " + DiskUsageLabel.Text;
+        var elements = count == 1 ? "1 élément" : $"{count:N0} éléments";
+        SectionSummary.Text = CurrentSection switch
         {
-            Section.Applications => _inventoryCancellation is not null ? "Recherche des applications et jeux…" : "Aucune application affichée. Actualisez l’inventaire ou effacez les filtres.",
-            Section.Explorer => "Ouvrez un dossier ou lancez l’analyse pour comparer les tailles.",
-            _ => _result is null ? "Analysez le disque pour afficher les résultats." : "Aucun résultat affiché. Vérifiez les filtres."
-        } : $"{count:N0} élément(s) affiché(s)";
-        RefreshApplicationsButton.Visibility = CurrentSection == Section.Applications ? Visibility.Visible : Visibility.Collapsed;
+            Section.Applications when count == 0 && _inventoryCancellation is not null => "Recherche des applications et jeux…",
+            Section.Applications => count == 1 ? "1 application ou jeu" : $"{count:N0} applications et jeux",
+            Section.Explorer when choosing => StorageChooserMessage.Text,
+            Section.Explorer when count == 0 => "Ouvrez un dossier pour comparer les tailles.",
+            Section.Explorer => elements + (_scanning ? " · Analyse en cours" : ""),
+            Section.Categories when _result is not null => $"{SizeFormatter.Format(_result.IdentifiedBytes)} identifiés · " + (_result.AccessErrors > 0 ? "Analyse partielle" : "Analyse complète"),
+            Section.Overview or Section.Cleanup when available.Length > 0 => available,
+            _ => _result is null ? "Analysez le disque pour afficher les résultats." : elements
+        };
+        SearchPrompt.Text = CurrentSection switch
+        {
+            Section.Applications => "Rechercher une application",
+            Section.Explorer => "Rechercher un fichier",
+            Section.Categories => "Rechercher une catégorie",
+            _ => "Rechercher un élément"
+        };
+        var loading = _inventoryCancellation is not null && _applications.Count == 0;
+        EmptyInventory.Visibility = apps && count == 0 ? Visibility.Visible : Visibility.Collapsed;
+        EmptyInventoryTitle.Text = loading ? "Recherche des applications…" : "Aucune application à afficher";
+        EmptyInventoryHint.Text = loading ? "L’inventaire reste disponible hors ligne." :
+            _applications.Count == 0 ? "Actualisez l’inventaire de cet ordinateur." : "Essayez une autre recherche ou effacez les filtres.";
+        RefreshApplicationsButton.Visibility = apps ? Visibility.Visible : Visibility.Collapsed;
+        ChangeStorageButton.Visibility = CurrentSection == Section.Explorer && !choosing ? Visibility.Visible : Visibility.Collapsed;
+        SearchPanel.Visibility = choosing ? Visibility.Collapsed : Visibility.Visible;
+        if (CurrentSection == Section.Categories && _categoryList) SearchPrompt.Text = "Rechercher un fichier";
+        UpdateCategoryPresentation();
+        RefreshCleanupPresentation();
+        if (apps && count > 0 && ApplicationsGrid.SelectedItem is null) ApplicationsGrid.SelectedIndex = 0;
         foreach (var item in SectionNavigation.Items.OfType<ListBoxItem>())
             if (Equals(item.Tag, (MainTabs.SelectedItem as TabItem)?.Tag)) SectionNavigation.SelectedItem = item;
     }
     private void OverviewCategory_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as Button)?.DataContext is not CategoryResult category) return;
+        var category = (sender as Button)?.DataContext switch
+        {
+            CategoryTile card => card.Result,
+            CategoryResult result => result,
+            _ => null
+        };
+        if (category is null) return;
+        _categoryList = true;
+        _compactFiltersOpen = false;
         MainTabs.SelectedItem = CategoriesTab;
         ResetFilters_Click(this, new());
         CategoryFilter.SelectedItem = CategoryFilter.Items.OfType<CategoryChoice>().First(item => item.Category == category.Category);
@@ -109,7 +161,7 @@ public partial class MainWindow
         if (old is not null && ExplorerGrid.ItemContainerGenerator.ContainerFromItem(old) is DataGridRow previous) previous.ClearValue(Control.BackgroundProperty);
         _highlightedExplorerPath = path;
         var highlighted = _allExplorerItems.FirstOrDefault(item => item.Path == path);
-        if (highlighted is not null && ExplorerGrid.ItemContainerGenerator.ContainerFromItem(highlighted) is DataGridRow row) row.SetResourceReference(Control.BackgroundProperty, "PanelBrush");
+        if (highlighted is not null && ExplorerGrid.ItemContainerGenerator.ContainerFromItem(highlighted) is DataGridRow row) row.SetResourceReference(Control.BackgroundProperty, "SelectionBrush");
         foreach (var button in BubbleCanvas.Children.OfType<BubbleButton>())
         {
             button.Highlighted = button.Circle.Path == path || !string.IsNullOrWhiteSpace(ListSearch.Text) && button.Circle.Name.Contains(ListSearch.Text, StringComparison.CurrentCultureIgnoreCase);
@@ -128,21 +180,30 @@ public partial class MainWindow
         if (ExplorerSplit is null) return;
         var showGraph = ExplorerShowsGraph;
         var stacked = ExplorerSplit.ActualWidth is > 0 and < 540 && showGraph;
-        ExplorerCombinedButton.Content = _bubbleMode ? "✓ Liste et bulles" : "Liste et bulles";
-        ExplorerListButton.Content = !_bubbleMode ? "✓ Liste seule" : "Liste seule";
+        void Mode(Button button, bool selected)
+        {
+            if (selected) button.SetResourceReference(BackgroundProperty, "PanelBrush");
+            else button.Background = Brushes.Transparent;
+            button.FontWeight = selected ? FontWeights.SemiBold : FontWeights.Normal;
+        }
+        Mode(ExplorerCombinedButton, _bubbleMode);
+        Mode(ExplorerListButton, !_bubbleMode);
+        DirectFilesButton.Visibility = CurrentSection == Section.Explorer && !_choosingStorage && showGraph ? Visibility.Visible : Visibility.Collapsed;
+        BubbleLegend.Visibility = showGraph ? Visibility.Visible : Visibility.Collapsed;
+        RefreshHistoryControls();
         System.Windows.Automation.AutomationProperties.SetItemStatus(ExplorerCombinedButton, _bubbleMode ? "Mode préféré sélectionné" : "Non sélectionné");
         System.Windows.Automation.AutomationProperties.SetItemStatus(ExplorerListButton, !_bubbleMode ? "Mode préféré sélectionné" : "Non sélectionné");
         ExplorerGrid.Columns[2].Visibility = showGraph ? Visibility.Collapsed : Visibility.Visible;
         ExplorerGrid.Columns[3].Visibility = !showGraph && ActualWidth >= 1000 ? Visibility.Visible : Visibility.Collapsed;
         ExplorerGrid.Columns[4].Visibility = !showGraph && ActualWidth >= 1100 ? Visibility.Visible : Visibility.Collapsed;
-        ExplorerSplit.ColumnDefinitions[1].Width = new GridLength(showGraph && !stacked ? 1.2 : 0, GridUnitType.Star);
+        ExplorerSplit.ColumnDefinitions[1].Width = new GridLength(showGraph && !stacked ? 1 : 0, GridUnitType.Star);
         ExplorerSplit.RowDefinitions[0].Height = new GridLength(1, GridUnitType.Star);
         ExplorerSplit.RowDefinitions[1].Height = new GridLength(stacked ? 1 : 0, GridUnitType.Star);
         Grid.SetColumn(BubblePanel, stacked ? 0 : 1); Grid.SetRow(BubblePanel, 0);
         Grid.SetColumn(ExplorerGrid, 0); Grid.SetRow(ExplorerGrid, stacked ? 1 : 0);
         BubblePanel.Visibility = showGraph ? Visibility.Visible : Visibility.Collapsed;
         ExplorerGrid.Visibility = Visibility.Visible;
-        BubblePanel.Margin = new Thickness(stacked ? 0 : 12, 8, 0, 8);
+        BubblePanel.Margin = new Thickness(stacked ? 0 : 10, 0, 0, 0);
         Grid.SetColumn(ExplorerLoadingPanel, stacked || !showGraph ? 0 : 1);
         Grid.SetColumnSpan(ExplorerLoadingPanel, 1); Grid.SetRowSpan(ExplorerLoadingPanel, 1);
     }

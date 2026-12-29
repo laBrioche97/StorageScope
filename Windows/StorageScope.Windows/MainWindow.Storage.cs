@@ -107,6 +107,8 @@ public partial class MainWindow
         StorageChooserMessage.Text = message;
         StorageChooser.Visibility = Visibility.Visible;
         StorageChoices.ItemsSource = DrivePicker.ItemsSource;
+        UpdateResponsiveColumns();
+        RefreshSectionHeading();
     }
     private async Task EnterExplorerAsync()
     {
@@ -122,7 +124,9 @@ public partial class MainWindow
         if (_busy) { ScanStatusText.Text = "Terminez l’opération en cours avant de changer de stockage."; return; }
         ShowStorageChooser("Recherche des stockages locaux…");
         await RefreshDrivesAsync();
-        if (_choosingStorage) StorageChooserMessage.Text = "Choisissez le stockage à explorer à sa racine.";
+        if (_choosingStorage && DrivePicker.Items.Count > 0) StorageChooserMessage.Text = "Choisissez un stockage pour ouvrir sa racine.";
+        else if (_choosingStorage) StorageChooserMessage.Text = "Aucun stockage local accessible. Branchez un disque puis actualisez.";
+        RefreshSectionHeading();
     }
     private async void StorageChoice_Click(object sender, RoutedEventArgs e)
     {
@@ -139,6 +143,7 @@ public partial class MainWindow
         _refreshingDrives = true;
         try { DrivePicker.SelectedItem = drive; } finally { _refreshingDrives = false; }
         _choosingStorage = false; StorageChooser.Visibility = Visibility.Collapsed;
+        UpdateResponsiveColumns();
         _browseHistory.Clear(); _historyPosition = -1;
         ResetExplorerScope();
         _sectionFilters[Section.Explorer] = new();
@@ -157,7 +162,7 @@ public partial class MainWindow
         else if (_folderIndex is null && _result is null) await RestoreNavigationAsync(drive, generation);
         if (_closing || generation != _storageGeneration) return;
         UpdateVolumeHeader();
-        ScanStatusText.Text = "Racine du stockage ouverte · historique et filtres de l’explorateur réinitialisés.";
+        if (!_scanning) ScanStatusText.Text = "";
         await BrowseAsync(drive.Root);
         if (generation == _storageGeneration && !_choosingStorage) EnsureBubbleAnalysis();
         if (generation == _storageGeneration) EnsureGuidedAnalysis();
@@ -175,6 +180,9 @@ public sealed class DriveChoice
     public long AvailableBytes => _drive?.AvailableFreeSpace ?? Free ?? throw new IOException("Espace libre indisponible.");
     public string FreeLabel => Free is long bytes ? $"{SizeFormatter.Format(bytes)} libres" : "Espace libre indisponible";
     public string CapacityLabel => Capacity is long bytes ? $"Capacité : {SizeFormatter.Format(bytes)}" : "Capacité indisponible";
+    public bool HasStatistics => Capacity > 0 && Free.HasValue;
+    public double UsedFraction => HasStatistics ? Math.Clamp(1 - (double)Free!.Value / Capacity!.Value, 0, 1) : 0;
+    public string SpaceDescription => HasStatistics ? $"{FreeLabel} sur {SizeFormatter.Format(Capacity!.Value)}" : $"{FreeLabel} · {CapacityLabel}";
     public DriveChoice(DriveInfo drive)
     {
         _drive = drive; Root = drive.RootDirectory.FullName;

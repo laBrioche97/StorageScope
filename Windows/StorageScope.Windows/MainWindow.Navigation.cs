@@ -41,6 +41,7 @@ public partial class MainWindow
         _navigationPending = pending; _pendingDirectory = pending ? destination : null;
         ExplorerGrid.IsEnabled = BubbleCanvas.IsEnabled = !pending;
         DirectFilesButton.IsEnabled = !pending;
+        RefreshHistoryControls();
         AutomationProperties.SetItemStatus(ExplorerGrid, pending ? "Ouverture du dossier suivant" : "");
     }
     private async Task BrowseAsync(string path, bool addHistory = true)
@@ -74,9 +75,9 @@ public partial class MainWindow
             Mark("state");
             if (addHistory) RecordBrowse(path);
             Mark("history");
-            ((TextBlock)ExplorerPathDisplay.Content).Text = path;
+            ExplorerPathDisplay.ToolTip = path + " · Modifier le chemin (Ctrl+L)";
             AutomationProperties.SetName(ExplorerPathDisplay, path + " · Modifier le chemin");
-            ExplorerPathBox.Visibility = Visibility.Collapsed; ExplorerPathDisplay.Visibility = ActualWidth < 950 ? Visibility.Collapsed : Visibility.Visible;
+            ExplorerPathBox.Visibility = Visibility.Collapsed; BreadcrumbPanel.Visibility = Visibility.Visible;
             Mark("path");
             var crumbs = new Stack<string>();
             for (var ancestor = path; ancestor is not null && crumbs.Count < 32; ancestor = Directory.GetParent(ancestor)?.FullName) crumbs.Push(ancestor);
@@ -86,10 +87,15 @@ public partial class MainWindow
                     if (!Equals(found.Tag, crumb)) { found.Tag = found.ToolTip = crumb; found.Content = Path.GetFileName(crumb.TrimEnd('\\')) is { Length: > 0 } label ? label : crumb; }
                     position++; continue;
                 }
-                var button = new Button { Content = Path.GetFileName(crumb.TrimEnd('\\')) is { Length: > 0 } name ? name : crumb, Tag = crumb, ToolTip = crumb, Padding = new Thickness(8, 4, 8, 4) };
+                var button = new Button { Content = Path.GetFileName(crumb.TrimEnd('\\')) is { Length: > 0 } name ? name : crumb, Tag = crumb, ToolTip = crumb,
+                    Margin = new Thickness(1, 0, 1, 0), Padding = new Thickness(6, 3, 6, 3),
+                    BorderThickness = new Thickness(0), MinHeight = 28, Background = System.Windows.Media.Brushes.Transparent,
+                    ContentTemplate = (DataTemplate)FindResource("BreadcrumbLabel") };
                 button.Click += async (_, _) => { if (button.Tag is string target) { _navigationBack = _currentDirectory is not null && DeletionSafetyPolicy.IsWithin(_currentDirectory, target); await BrowseAsync(target); } }; ExplorerBreadcrumbs.Children.Add(button); position++;
             }
             while (ExplorerBreadcrumbs.Children.Count > position) ExplorerBreadcrumbs.Children.RemoveAt(ExplorerBreadcrumbs.Children.Count - 1);
+            BreadcrumbScroller.ScrollToRightEnd();
+            RefreshHistoryControls();
             Mark("breadcrumbs"); ApplyExplorerFilter(snapshot.Ordered((ResultSort.SelectedItem as SortChoice)?.Order ?? ResultOrder.Largest)); Mark("filter"); RenderBubbles(); Mark("bubbles");
             foreach (var selected in _explorer.Where(item => snapshot.Selection.Contains(item.Path, StringComparer.OrdinalIgnoreCase))) ExplorerGrid.SelectedItems.Add(selected);
             GridScroll(ExplorerGrid)?.ScrollToVerticalOffset(snapshot.Scroll);
@@ -98,8 +104,8 @@ public partial class MainWindow
             }, DispatcherPriority.Loaded);
             Mark("restore");
             var frame = snapshot.Frame;
-            DirectFilesButton.Content = $"Fichiers dans ce dossier{(frame?.DirectFiles is long direct ? " · " + (frame.Partial ? "estimation " : "") + SizeFormatter.Format(direct) : "")} — Voir la liste";
-            BubbleStatus.Text = frame?.Total is long bytes ? $"{path} · {SizeFormatter.Format(bytes)} identifiés" + (frame.Partial ? " · analyse partielle" : "") + IndexStatus : $"{path} · Tailles inconnues : analysez le disque pour compléter les bulles.";
+            DirectFilesButton.ToolTip = $"Fichiers dans ce dossier{(frame?.DirectFiles is long direct ? " · " + (frame.Partial ? "estimation " : "") + SizeFormatter.Format(direct) : "")} — Voir la liste";
+            BubbleStatus.Text = frame?.Total is long bytes ? $"{SizeFormatter.Format(bytes)} identifiés" + (frame.Partial ? " · analyse partielle" : "") + IndexStatus + " · " + path : $"Tailles inconnues · Analysez le disque pour compléter les bulles · {path}";
             BubbleEmptyState.Visibility = frame is null || frame.Circles.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
             Motion.Swap(ExplorerSplit, ExplorerTransitionSnapshot, previous, back, anchor);
             Mark("transition");
@@ -137,11 +143,11 @@ public partial class MainWindow
 
     private void EditExplorerPath_Click(object sender, RoutedEventArgs e)
     {
-        ExplorerPathDisplay.Visibility = Visibility.Collapsed; ExplorerPathBox.Visibility = Visibility.Visible;
+        BreadcrumbPanel.Visibility = Visibility.Collapsed; ExplorerPathBox.Visibility = Visibility.Visible;
         ExplorerPathBox.Text = _currentDirectory ?? ""; ExplorerPathBox.Focus(); ExplorerPathBox.SelectAll();
     }
     private void ExplorerPathBox_LostFocus(object sender, System.Windows.Input.KeyboardFocusChangedEventArgs e)
     {
-        ExplorerPathBox.Visibility = Visibility.Collapsed; ExplorerPathDisplay.Visibility = ActualWidth < 950 ? Visibility.Collapsed : Visibility.Visible;
+        ExplorerPathBox.Visibility = Visibility.Collapsed; BreadcrumbPanel.Visibility = Visibility.Visible;
     }
 }

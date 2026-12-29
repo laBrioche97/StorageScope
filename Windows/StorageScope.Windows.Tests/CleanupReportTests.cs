@@ -45,7 +45,7 @@ internal static class CleanupReportTests
             var view = (Grid)window.Content;
             view.Background = (Brush)Application.Current.Resources["PageBrush"];
             Layout();
-            var image = new RenderTargetBitmap((int)view.ActualWidth + 36, (int)view.ActualHeight + 36, 96, 96, PixelFormats.Pbgra32);
+            var image = new RenderTargetBitmap((int)view.ActualWidth, (int)view.ActualHeight, 96, 96, PixelFormats.Pbgra32);
             var background = new DrawingVisual();
             using (var context = background.RenderOpen())
                 context.DrawRectangle(view.Background, null, new Rect(0, 0, image.PixelWidth, image.PixelHeight));

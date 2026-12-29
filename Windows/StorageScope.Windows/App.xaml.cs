@@ -38,18 +38,29 @@ public partial class App : Application
     }
     internal void ApplyPalette(bool dark, bool highContrast)
     {
-        var colors = dark ? new[] { "#101216", "#191C22", "#252A33", "#454C59", "#F5F6FA", "#B1B9C8", "#B92169", "#FFFFFF" }
-            : new[] { "#F5F6FA", "#FFFFFF", "#EDF0F5", "#949CAC", "#182031", "#4E5B70", "#A61959", "#FFFFFF" };
-        var keys = new[] { "PageBrush", "PanelBrush", "InputBrush", "BorderBrush", "TextBrush", "MutedBrush", "AccentBrush", "AccentTextBrush" };
-        for (var i = 0; i < keys.Length; i++) Resources[keys[i]] = new SolidColorBrush((Color)ColorConverter.ConvertFromString(colors[i]));
-        if (!highContrast) return;
-        Resources["PageBrush"] = SystemColors.WindowBrush;
-        Resources["PanelBrush"] = SystemColors.WindowBrush;
-        Resources["InputBrush"] = SystemColors.ControlBrush;
-        Resources["BorderBrush"] = SystemColors.WindowTextBrush;
-        Resources["TextBrush"] = SystemColors.WindowTextBrush;
-        Resources["MutedBrush"] = SystemColors.WindowTextBrush;
-        Resources["AccentBrush"] = SystemColors.HighlightBrush;
-        Resources["AccentTextBrush"] = SystemColors.HighlightTextBrush;
+        // Keep the two desktop apps on the same sRGB surfaces. Foreground
+        // and background pairs must switch together in Windows High Contrast.
+        void Set(string key, string light, string night, Brush system)
+        {
+            Resources[key] = highContrast ? system : new SolidColorBrush((Color)ColorConverter.ConvertFromString(dark ? night : light));
+        }
+        Set("PageBrush", "#F5F6FA", "#16181F", SystemColors.WindowBrush);
+        Set("PanelBrush", "#FFFFFF", "#20232C", SystemColors.WindowBrush);
+        Set("InputBrush", "#F5F6FA", "#292D38", SystemColors.ControlBrush);
+        Set("BorderBrush", "#DFE3EB", "#383D49", SystemColors.WindowTextBrush);
+        Set("TextBrush", "#1A1D29", "#F4F5FA", SystemColors.WindowTextBrush);
+        Set("MutedBrush", "#596174", "#B9BFCE", SystemColors.WindowTextBrush);
+        Set("AccentBrush", "#B42261", "#B42261", SystemColors.HighlightBrush);
+        Set("AccentTextBrush", "#FFFFFF", "#FFFFFF", SystemColors.HighlightTextBrush);
+        Set("SidebarBrush", "#F0F2F7", "#1C1F27", SystemColors.WindowBrush);
+        Set("ActiveTextBrush", "#A41854", "#FF96C2", SystemColors.HighlightTextBrush);
+        Set("SelectionBrush", "#FBE5EF", "#4C263B", SystemColors.HighlightBrush);
+        Set("SelectionTextBrush", "#1A1D29", "#F4F5FA", SystemColors.HighlightTextBrush);
+        Set("TrackBrush", "#E5E8F0", "#3B404E", SystemColors.ControlDarkBrush);
+        Set("ThumbBrush", "#B7BDCC", "#646B80", SystemColors.WindowTextBrush);
+        Set("HoverBrush", "#F2F4F8", "#292D38", SystemColors.ControlBrush);
+        Set("GaugeBrush", "#B42261", "#FF96C2", SystemColors.HighlightBrush);
+        Set("WarningGaugeBrush", "#D66A1D", "#FFAD65", SystemColors.HighlightBrush);
+        Set("SelectionMutedBrush", "#653A51", "#E6B9D2", SystemColors.HighlightTextBrush);
     }
 }

@@ -26,16 +26,17 @@ struct NativeFileTable: NSViewRepresentable {
         table.intercellSpacing = NSSize(width: 8, height: 2)
         table.allowsMultipleSelection = true; table.allowsEmptySelection = true
         table.usesAlternatingRowBackgroundColors = false
-        table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
+        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         let columns: [(String, String, CGFloat)] = mode == .explorer
             ? [("name", "Nom", 290), ("allocated", "Sur disque", 120), ("category", "Catégorie", 150), ("date", "Modification", 110)]
-            : [("name", "Nom", 240), ("allocated", "Sur disque", 110), ("logical", "Logique", 100), ("category", "Type", 150), ("path", "Emplacement", 260), ("date", "Modification", 110)]
+            : [("name", "Nom", 175), ("allocated", "Sur disque", 99), ("category", "Catégorie", 132), ("path", "Emplacement", 150), ("logical", "Logique", 90), ("date", "Modification", 95)]
         let split = mode == .explorer && model.explorerShowsGraph
         let visible = split ? [("name", "Nom", CGFloat(160)), ("allocated", "Sur disque", CGFloat(100))] : columns
         for (id, title, width) in visible {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
-            column.title = title; column.width = width; column.minWidth = id == "name" ? (split ? 106 : 160) : width
-            column.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : .userResizingMask
+            column.title = title; column.width = width
+            column.minWidth = id == "name" ? (split ? 106 : 136) : id == "path" ? 112 : width
+            column.resizingMask = id == "name" || id == "path" ? [.autoresizingMask, .userResizingMask] : .userResizingMask
             column.isEditable = false; table.addTableColumn(column)
         }
         table.delegate = context.coordinator; table.dataSource = context.coordinator
@@ -232,11 +233,11 @@ struct NativeFileTable: NSViewRepresentable {
 }
 
 @MainActor
-private final class FileHoverRow: NSTableRowView {
+private final class FileHoverRow: WorkspaceTableRow {
     var hovered = false { didSet { if oldValue != hovered { needsDisplay = true } } }
     override func drawBackground(in dirtyRect: NSRect) {
         super.drawBackground(in: dirtyRect)
-        if hovered && !isSelected { NSColor.controlAccentColor.withAlphaComponent(0.12).setFill(); bounds.fill() }
+        if hovered && !isSelected { NSColor(AppTheme.accent).withAlphaComponent(0.12).setFill(); bounds.fill() }
     }
 }
 

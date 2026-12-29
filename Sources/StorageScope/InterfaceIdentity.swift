@@ -122,8 +122,8 @@ struct CategoryOverview: View {
                     .buttonStyle(.plain)
                     .help("\(summary.category.rawValue) · \(summary.fileCount.formatted()) fichiers")
                 }
-            }
-        }
+            }.frame(maxWidth: .infinity)
+        }.frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 15).padding(.vertical, 8)
     }
 }

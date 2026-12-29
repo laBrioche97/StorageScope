@@ -65,9 +65,12 @@ struct ContentView: View {
                     .fixedSize()
             }
             Button { updates.activate() } label: {
-                if let version = updates.availableVersion, !updates.installing {
+                if let version = updates.availableVersion, !updates.installing, !compactWindow {
                     Label("Mise à jour \(version)", systemImage: updates.symbol).fontWeight(.semibold)
-                } else { Image(systemName: updates.symbol) }
+                } else {
+                    Image(systemName: updates.symbol)
+                        .foregroundStyle(updates.availableVersion == nil ? Color.secondary : AppTheme.emphasis(colorScheme))
+                }
             }
             .buttonStyle(WorkspaceButton(plain: updates.availableVersion == nil, compact: true))
             .foregroundStyle(.secondary).help(updates.status).accessibilityLabel(updates.status)
@@ -111,7 +114,7 @@ struct ContentView: View {
             Label(model.selectedVolume?.name ?? "Choisir un disque", systemImage: "internaldrive")
                 .labelStyle(.titleAndIcon).lineLimit(1).truncationMode(.middle)
         }
-        .menuStyle(.button).buttonStyle(WorkspaceButton()).menuIndicator(.visible)
+        .menuStyle(.button).buttonStyle(WorkspaceButton(menu: true)).menuIndicator(.hidden)
         .frame(maxWidth: compactWindow ? 160 : 210, alignment: .trailing)
         .disabled(model.operationsAreBusy && !model.isScanning)
         .help(model.selectedVolume?.url.path ?? "Choisir un disque")
@@ -314,7 +317,7 @@ private struct StorageResultsView: View {
                 VStack(spacing: 0) {
                     VolumeCard(
                         volume: volume,
-                        identified: model.snapshot?.progress.allocatedBytesDiscovered,
+                        progress: model.snapshot?.progress,
                         recoverableTrashBytes: model.recoverableTrashBytes
                     )
                     if let report = model.displayedCategoryReport, !report.summaries.isEmpty {
@@ -407,7 +410,7 @@ private struct StorageResultsView: View {
 
 private struct VolumeCard: View {
     let volume: StorageVolume
-    var identified: Int64? = nil
+    var progress: ScanProgress? = nil
     var recoverableTrashBytes: Int64 = 0
 
     var body: some View {
@@ -424,8 +427,8 @@ private struct VolumeCard: View {
                 CapacityBar(ratio: Double(volume.used) / Double(volume.capacity), height: 8)
             }
             HStack {
-                if let identified, volume.statisticsAvailable {
-                    Text("Système et espace non attribué · \(StorageAmount.label(max(0, volume.used - identified)))")
+                if let progress, volume.statisticsAvailable {
+                    Text("Système et espace non attribué · \(StorageAmount.label(max(0, volume.used - progress.allocatedBytesDiscovered)))")
                         .help("Comprend les snapshots et les zones inaccessibles")
                 } else {
                     Text(volume.statisticsAvailable ? "\(StorageAmount.label(volume.available)) libres" : "Capacité indisponible")
@@ -434,6 +437,8 @@ private struct VolumeCard: View {
                 if recoverableTrashBytes > 0 {
                     Label("\(StorageAmount.label(recoverableTrashBytes)) dans la Corbeille", systemImage: "trash")
                         .help("Espace récupérable après vidage de la Corbeille")
+                } else if let progress {
+                    Text("\(progress.filesScanned.formatted()) fichiers · \(progress.directoriesScanned.formatted()) dossiers")
                 }
             }.font(.system(size: 12)).foregroundStyle(.secondary)
         }.padding(.horizontal, 16).padding(.vertical, 13)
@@ -592,6 +597,7 @@ private struct ItemDetailView: View {
                 LabeledContent("Taille logique", value: StorageAmount.label(item.logicalSize))
                 LabeledContent("Type", value: item.category.rawValue)
                 LabeledContent("Risque", value: DeletionSafetyPolicy.requiresApplicationDataReview(item.url) ? "Données d’application — à examiner" : item.safety.rawValue)
+                if let modified = item.modificationDate { LabeledContent("Modification", value: modified.formatted(date: .numeric, time: .omitted)) }
                 Text(item.url.path).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
                 Divider()
                 Button("Afficher dans le Finder") { model.reveal(item) }.buttonStyle(.borderedProminent)

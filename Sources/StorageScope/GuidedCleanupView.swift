@@ -340,8 +340,10 @@ private struct GuidedResultPanel: View {
                     }
                     ForEach(others) { result in
                         VStack(alignment: .leading, spacing: 2) {
-                            Label("\(result.finding.title) est resté en place", systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                            if let message = result.message { Text(message).font(.caption).foregroundStyle(.secondary) }
+                            Label {
+                                Text("\(result.finding.title) est resté en place").fontWeight(.semibold)
+                            } icon: { Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange) }
+                            if let message = result.message { Text(message).font(.system(size: 12)).foregroundStyle(.secondary) }
                         }
                     }
                     if let before = guided.availableBefore, let now = model.selectedVolume?.available {
@@ -349,7 +351,7 @@ private struct GuidedResultPanel: View {
                             .font(.callout.weight(.medium)).monospacedDigit()
                     }
                     HStack {
-                        Button("Vider la Corbeille…") { model.prepareEmptyTrash() }.disabled(model.operationsAreBusy)
+                        Button("Voir la Corbeille…") { model.prepareEmptyTrash() }.disabled(model.operationsAreBusy)
                         if !guided.results.isEmpty { Button("Masquer le détail") { guided.dismissResults() } }
                     }
                 }.padding(6).frame(maxWidth: .infinity, alignment: .leading)

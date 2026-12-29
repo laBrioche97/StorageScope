@@ -145,6 +145,8 @@ public partial class MainWindow
         CleanupSelectionText.Text = count == 0 ? "Aucun élément choisi" : $"{count:N0} {(count == 1 ? "élément choisi" : "éléments choisis")} · jusqu’à {SizeFormatter.Format(bytes)}";
         CleanButton.IsEnabled = ClearCleanupButton.IsEnabled = count > 0 && idle;
         CalculateCleanupButton.IsEnabled = CleanupReport.IsEnabled = CleanupGrid.IsEnabled = idle;
+        ClearCleanupButton.Visibility = count > 0 ? Visibility.Visible : Visibility.Collapsed;
+        RefreshCleanupPresentation();
         CalculateCleanupButton.Content = CleanupReport.HasReport ? "Recalculer" : "Calculer le nettoyage";
         CleanupIntro.Text = _scanning ? "Le nettoyage sera calculé à la fin de l’analyse."
             : CleanupReport.HasReport ? "Rien ne part à la Corbeille sans votre confirmation."

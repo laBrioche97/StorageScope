@@ -30,6 +30,7 @@ public partial class MainWindow
         if (!_viewsReady || e.Source != MainTabs || CurrentSection == _filterSection) return;
         _sectionFilters[_filterSection] = CaptureFilter();
         _filterSection = CurrentSection;
+        _compactFiltersOpen = false;
         var state = _sectionFilters.GetValueOrDefault(_filterSection) ?? new();
         _viewsReady = false;
         try
@@ -51,7 +52,12 @@ public partial class MainWindow
     {
         CategoryFilter.ItemsSource = new[] { new CategoryChoice("Toutes les catégories", null) }.Concat(Enum.GetValues<StorageCategory>().Select(category => new CategoryChoice(CategoryLabels.Name(category), category))).ToArray();
         CategoryFilter.SelectedIndex = 0;
-        MinimumSizeFilter.ItemsSource = new[] { new SizeChoice("Toutes les tailles", 0), new SizeChoice("Au moins 10 Mo", 10L * 1024 * 1024), new SizeChoice("Au moins 100 Mo", 100L * 1024 * 1024), new SizeChoice("Au moins 1 Go", 1024L * 1024 * 1024) };
+        MinimumSizeFilter.ItemsSource = new[]
+        {
+            new SizeChoice("Toutes tailles", 0), new SizeChoice("≥ 10 Mo", 10L << 20), new SizeChoice("≥ 100 Mo", 100L << 20),
+            new SizeChoice("≥ 500 Mo", 500L << 20), new SizeChoice("≥ 1 Go", 1L << 30), new SizeChoice("≥ 5 Go", 5L << 30),
+            new SizeChoice("≥ 10 Go", 10L << 30)
+        };
         MinimumSizeFilter.SelectedIndex = 0;
         EntryKindFilter.ItemsSource = new[] { new KindChoice("Fichiers et dossiers", EntryKind.All), new KindChoice("Fichiers seulement", EntryKind.Files), new KindChoice("Dossiers seulement", EntryKind.Directories) };
         EntryKindFilter.SelectedIndex = 0;
@@ -82,6 +88,9 @@ public partial class MainWindow
         var source = ApplicationSourceFilter.SelectedItem as string;
         var active = (filter.Category is null ? 0 : 1) + (filter.MinimumBytes == 0 ? 0 : 1) + (filter.Kind == EntryKind.All ? 0 : 1) + (source is null or "Toutes les sources" ? 0 : 1);
         FilterToggleButton.Content = active == 0 ? "Filtres" : $"Filtres ({active})";
+        ResetDisplayButton.Visibility = active > 0 || !string.IsNullOrEmpty(ListSearch.Text) || ResultSort.SelectedIndex > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchPrompt.Visibility = ListSearch.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        ClearSearch.Visibility = ListSearch.Text.Length == 0 ? Visibility.Collapsed : Visibility.Visible;
         void Refresh(IEnumerable items, Predicate<object> predicate, Section section, bool applications = false)
         {
             var order = section == CurrentSection ? (ResultSort.SelectedItem as SortChoice)?.Order ?? ResultOrder.Largest
@@ -112,9 +121,11 @@ public partial class MainWindow
         var appSource = CurrentSection == Section.Applications ? source : (_sectionFilters.GetValueOrDefault(Section.Applications) ?? new()).Source;
         Refresh(_applications, item => item is InstalledApplication app && applicationFilter.Matches(app) && (appSource is null or "Toutes les sources" || app.Provider == appSource), Section.Applications, true);
         RefreshSectionHeading();
-        var count = CategoryFilesGrid.Items.OfType<ScanEntry>().Count();
+        var count = CategoryFilesGrid.Items.Count;
         var total = _result?.Categories.Where(category => categoryFilter.Category is null || category.Category == categoryFilter.Category).Sum(category => category.FileCount) ?? 0;
-        CategoryStatusText.Text = $"{(categoryFilter.Category is StorageCategory category ? CategoryLabels.Name(category) : "Toutes les catégories")} · {count:N0} affiché(s) / {total:N0} détecté(s) · 500 plus gros fichiers maximum par catégorie." + (count == 0 ? (_result is null ? " Lancez une analyse pour voir les fichiers." : " Aucun résultat : modifiez les filtres.") : "");
+        var shown = count == 1 ? "1 fichier affiché" : $"{count:N0} fichiers affichés";
+        CategoryStatusText.Text = $"{shown} sur {total:N0} · Jusqu’à 500 fichiers par catégorie."
+            + (count == 0 ? (_result is null ? " Lancez une analyse." : " Vérifiez les filtres.") : "");
         if (!_syncCategory)
         {
             _syncCategory = true;
@@ -125,8 +136,15 @@ public partial class MainWindow
 
     private void ListSearch_Changed(object sender, TextChangedEventArgs e) { ApplyDisplayFilters(); RenderBubbles(); }
     private void DisplayFilter_Changed(object sender, SelectionChangedEventArgs e) => ApplyDisplayFilters();
-    private void ShowFilters_Click(object sender, RoutedEventArgs e) { _compactFiltersOpen = !_compactFiltersOpen; ExtraFilters.Visibility = Visibility.Visible; UpdateResponsiveColumns(); if (ExtraFilters.IsVisible) Motion.Reveal(ExtraFilters); }
-    private void ToggleFilters_Click(object sender, RoutedEventArgs e) { if (ActualHeight < 620) ShowFilters_Click(sender, e); else { ExtraFilters.Visibility = ExtraFilters.IsVisible ? Visibility.Collapsed : Visibility.Visible; if (ExtraFilters.IsVisible) Motion.Reveal(ExtraFilters); } }
+    private void ShowFilters_Click(object sender, RoutedEventArgs e)
+    {
+        if (CurrentSection == Section.Categories && !_categoryList && _result is not null) CategoryMode_Click(sender, e);
+        if (CurrentSection == Section.Applications) { ApplicationSourceFilter.Focus(); ApplicationSourceFilter.IsDropDownOpen = true; return; }
+        _compactFiltersOpen = !_compactFiltersOpen;
+        UpdateResponsiveColumns();
+        if (ExtraFilters.IsVisible) Motion.Reveal(ExtraFilters);
+    }
+    private void ToggleFilters_Click(object sender, RoutedEventArgs e) => ShowFilters_Click(sender, e);
     private void ResetFilters_Click(object sender, RoutedEventArgs e)
     {
         ListSearch.Clear(); CategoryFilter.SelectedIndex = MinimumSizeFilter.SelectedIndex = EntryKindFilter.SelectedIndex = ResultSort.SelectedIndex = ApplicationSourceFilter.SelectedIndex = 0;
@@ -136,6 +154,7 @@ public partial class MainWindow
     private void CategorySummary_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (!_viewsReady || _syncCategory || CategorySummary.SelectedItem is not CategoryChoice selected) return;
+        _categoryList = true;
         MainTabs.SelectedItem = CategoriesTab;
         _syncCategory = true;
         ListSearch.Clear(); MinimumSizeFilter.SelectedIndex = EntryKindFilter.SelectedIndex = 0;

@@ -17,11 +17,11 @@ public static class CategoryVisuals
     private static readonly IReadOnlyDictionary<StorageCategory, Brush> Colors = Enum.GetValues<StorageCategory>().ToDictionary(category => category, category =>
     {
         var color = category switch {
-            StorageCategory.Applications => "#B38AF2", StorageCategory.ApplicationData => "#8CA6F2",
-            StorageCategory.Images => "#EF89BE", StorageCategory.Videos => "#F0A466", StorageCategory.Audio => "#E98E92",
-            StorageCategory.Documents => "#70B5EF", StorageCategory.ArchivesInstallers => "#C8A585",
-            StorageCategory.Development => "#78D4B5", StorageCategory.VirtualMachines => "#79C8D6", StorageCategory.Backups => "#75C7BD",
-            StorageCategory.MailMessages => "#98C786", StorageCategory.CachesLogs => "#D6C377", _ => "#A6B0BF"
+            StorageCategory.Applications => "#8457D9", StorageCategory.ApplicationData => "#565ED5",
+            StorageCategory.Images => "#CB3979", StorageCategory.Videos => "#E27732", StorageCategory.Audio => "#D44753",
+            StorageCategory.Documents => "#3479D6", StorageCategory.ArchivesInstallers => "#A4643F",
+            StorageCategory.Development => "#168D79", StorageCategory.VirtualMachines => "#248FAF", StorageCategory.Backups => "#248691",
+            StorageCategory.MailMessages => "#399455", StorageCategory.CachesLogs => "#BE811E", StorageCategory.SystemLibraries => "#747F93", _ => "#64748B"
         };
         var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); brush.Freeze(); return (Brush)brush;
     });
@@ -29,7 +29,7 @@ public static class CategoryVisuals
     // Segoe MDL2 Assets is a vector system font available on supported Windows versions.
     public static string Glyph(StorageCategory category) => category switch
     {
-        StorageCategory.Applications => "\uE71D", StorageCategory.ApplicationData => "\uE7B8",
+        StorageCategory.Applications => "\uE80A", StorageCategory.ApplicationData => "\uE7B8",
         StorageCategory.Images => "\uEB9F", StorageCategory.Videos => "\uE714",
         StorageCategory.Audio => "\uE8D6", StorageCategory.Documents => "\uE8A5",
         StorageCategory.ArchivesInstallers => "\uE7B8", StorageCategory.Development => "\uE943",

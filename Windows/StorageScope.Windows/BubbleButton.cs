@@ -22,16 +22,21 @@ internal sealed class BubbleButton : Button
     protected override void OnRender(DrawingContext dc)
     {
         var r = ActualWidth / 2;
-        var color = Circle.Aggregate ? Color.FromRgb(95, 103, 120) : (Circle.IsDirectory ? 0 : 1) switch
-        { 0 => Color.FromRgb(131, 40, 99), 1 => Color.FromRgb(45, 91, 134), _ => Color.FromRgb(36, 111, 105) };
+        var color = Circle.Aggregate ? Color.FromRgb(87, 97, 117) : Circle.IsDirectory
+            ? Color.FromRgb(180, 34, 97) : Color.FromRgb(79, 82, 186);
         var contrast = SystemParameters.HighContrast;
-        dc.DrawEllipse(contrast ? SystemColors.WindowBrush : new SolidColorBrush(color), new Pen(contrast ? SystemColors.WindowTextBrush : Highlighted || IsKeyboardFocused ? Brushes.White : new SolidColorBrush(Color.FromArgb(170, 220, 225, 235)), Highlighted || IsKeyboardFocused ? 3 : 1), new(r, r), Math.Max(0, r - 2), Math.Max(0, r - 2));
-        if (r < 32) return;
+        var stroke = Highlighted || IsKeyboardFocused;
+        var fill = new LinearGradientBrush(Color.FromArgb(237, color.R, color.G, color.B), color, 45);
+        var outline = contrast ? SystemColors.WindowTextBrush : stroke ? (Brush)FindResource("TextBrush")
+            : new SolidColorBrush(Color.FromArgb(36, 119, 124, 146));
+        dc.DrawEllipse(contrast ? SystemColors.WindowBrush : fill, new Pen(outline, stroke ? 3 : 1),
+            new(r, r), Math.Max(0, r - 1.5), Math.Max(0, r - 1.5));
+        if (r < 33) return;
         var ink = contrast ? SystemColors.WindowTextBrush : Brushes.White;
         if (!HasChildren) {
-            var name = new FormattedText(Circle.Aggregate ? "Autres éléments" : Circle.Name, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), Math.Clamp(r / 4, 12, 14), ink, VisualTreeHelper.GetDpi(this).PixelsPerDip)
+            var name = new FormattedText(Circle.Aggregate ? "Autres éléments" : Circle.Name, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), Math.Clamp(r / 5, 11, 15), ink, VisualTreeHelper.GetDpi(this).PixelsPerDip)
             { MaxTextWidth = r * 1.45, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
-            var bytes = new FormattedText(SizeFormatter.Format(Circle.Bytes), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), 12, ink, VisualTreeHelper.GetDpi(this).PixelsPerDip)
+            var bytes = new FormattedText(SizeFormatter.Format(Circle.Bytes), CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface("Segoe UI"), Math.Clamp(r / 5 - 1, 10, 14), ink, VisualTreeHelper.GetDpi(this).PixelsPerDip)
             { MaxTextWidth = r * 1.45, MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center };
             dc.DrawText(name, new Point(r - name.MaxTextWidth / 2, r - 17));
             dc.DrawText(bytes, new Point(r - bytes.MaxTextWidth / 2, r + 2));

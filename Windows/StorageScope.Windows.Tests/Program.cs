@@ -391,7 +391,7 @@ internal static class Program
         Test("rendered filters refresh existing rows and preserve category boundaries", () => {
             var search = (TextBox)window.FindName("ListSearch"); search.Text = "projet";
             Check(largest.Items.OfType<ScanEntry>().Single().Name.Contains("Projet")); search.Clear();
-            var size = (ComboBox)window.FindName("MinimumSizeFilter"); size.SelectedIndex = 3;
+            var size = (ComboBox)window.FindName("MinimumSizeFilter"); size.SelectedItem = size.Items.OfType<SizeChoice>().Single(item => item.Bytes == 1L << 30);
             Check(largest.Items.OfType<ScanEntry>().Count() == 1 && applications.Items.OfType<InstalledApplication>().Count() == 3); size.SelectedIndex = 0;
             var category = (ComboBox)window.FindName("CategoryFilter"); category.SelectedItem = category.Items.OfType<CategoryChoice>().Single(item => item.Category == StorageCategory.Images);
             Check(categories.Items.OfType<ScanEntry>().Count() == 3 && largest.Items.OfType<ScanEntry>().Count() == 0); category.SelectedIndex = 0;
@@ -428,6 +428,7 @@ internal static class Program
         ScanResponsivenessTests.Run(_root, Test);
         Motion.TestEnabled = false;
         if (Environment.GetCommandLineArgs().Contains("--scan-audit")) ScanResponsivenessTests.AuditVolume(Test);
+        DesktopLayoutTests.Run(app, destination, Test);
         var bubbleRoot = Path.Combine(_root, "graph-display");
         var bubbleSizes = new Dictionary<string, long> { [bubbleRoot] = 100_000_000_000 };
         var names = new[] { "Applications", "Jeux", "Documents", "Vidéos", "Archives" };
@@ -482,9 +483,9 @@ internal static class Program
             }
             if (destination is null) continue;
             Directory.CreateDirectory(destination);
-            var image = new RenderTargetBitmap((int)Math.Ceiling((content.ActualWidth+36)*scale), (int)Math.Ceiling((content.ActualHeight+36)*scale),96*scale,96*scale,PixelFormats.Pbgra32);
+            var image = new RenderTargetBitmap((int)Math.Ceiling((content.ActualWidth)*scale), (int)Math.Ceiling((content.ActualHeight)*scale),96*scale,96*scale,PixelFormats.Pbgra32);
             var background = new DrawingVisual();
-            using (var drawing = background.RenderOpen()) drawing.DrawRectangle((Brush)app.Resources["PageBrush"],null,new Rect(0,0,content.ActualWidth+36,content.ActualHeight+36));
+            using (var drawing = background.RenderOpen()) drawing.DrawRectangle((Brush)app.Resources["PageBrush"],null,new Rect(0,0,content.ActualWidth,content.ActualHeight));
             image.Render(background);
             image.Render(content);
             var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(image));

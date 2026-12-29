@@ -7,6 +7,7 @@ struct ApplicationsView: View {
     @EnvironmentObject private var inventory: InventoryPresentation
     @State private var rows: [ApplicationRowPresentation] = []
     @State private var selectedID: String?
+    @State private var userSelected = false
     @State private var showDetails = false
     @State private var showGames = false
     @State private var pendingUninstall: InstalledApplication?
@@ -43,7 +44,10 @@ struct ApplicationsView: View {
                 }
                 HStack(spacing: 0) {
                     ZStack {
-                        NativeApplicationsTable(rows: rows, icons: inventory.applicationIcons, selection: $selectedID, model: model)
+                        NativeApplicationsTable(rows: rows, icons: inventory.applicationIcons, selection: Binding(
+                            get: { selectedID },
+                            set: { selectedID = $0; userSelected = $0 != nil }
+                        ), model: model)
                         if rows.isEmpty {
                             if model.applicationsAreLoading {
                                 VStack(spacing: 14) { ProgressView(); Text("Recherche des applications…").font(.headline); Text("L’inventaire reste disponible hors ligne.").foregroundStyle(.secondary) }
@@ -104,7 +108,12 @@ struct ApplicationsView: View {
             }.value
             guard !Task.isCancelled else { return }
             rows = prepared
-            if !rows.contains(where: { $0.id == selectedID }) { selectedID = rows.first(where: { !$0.application.isProtected })?.id ?? rows.first?.id }
+            // The inventory is re-sorted while measurements arrive. Follow the
+            // first usable row until a person deliberately chooses an application.
+            if !userSelected || !rows.contains(where: { $0.id == selectedID }) {
+                userSelected = false
+                selectedID = rows.first(where: { !$0.application.isProtected })?.id ?? rows.first?.id
+            }
         }
         .task { if model.applications.isEmpty && !model.applicationsAreLoading { model.loadApplications() } }
     }
@@ -129,7 +138,7 @@ private struct ApplicationInspector: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text("Espace sur disque").font(.system(size: 12)).foregroundStyle(.secondary)
                     Text(row.diskSpace).font(.system(size: 21, weight: .semibold)).monospacedDigit()
-                    if !row.measurement.isEmpty { Text("Taille " + row.measurement.lowercased()).font(.callout).foregroundStyle(.secondary) }
+                    if !row.measurement.isEmpty { Text(row.measurement).font(.callout).foregroundStyle(.secondary) }
                 }.accessibilityElement(children: .combine)
                 VStack(alignment: .leading, spacing: 6) {
                     Label(row.permission, systemImage: row.application.isProtected ? "lock.shield" : "checkmark.circle")

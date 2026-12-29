@@ -58,7 +58,9 @@ public sealed record CategoryTile(CategoryResult Result, double Percent)
 {
     public string Name => Result.Name;
     public string DisplaySize => Result.DisplaySize;
-    public string Details => $"{Percent:N1} % · {Result.FileCount:N0} fichiers";
+    public string Details => Result.FileCount == 1 ? "1 fichier" : $"{Result.FileCount:N0} fichiers";
+    public string Share => Percent is > 0 and < 1 ? $"{Percent:N1} %" : $"{Percent:N0} %";
+    public IReadOnlyList<ScanEntry> Samples { get; init; } = [];
 }
 
 public sealed record CleanupCandidate(string Path, string Reason, long Size, bool IsDirectory,
@@ -83,6 +85,27 @@ public sealed record InstalledApplication(string Name, string? Publisher, string
 {
     public string Details => string.Join(" · ", new[] { Publisher, Version }.Where(value => !string.IsNullOrWhiteSpace(value)));
     public string Source => Provider;
+    public string Subtitle => string.IsNullOrWhiteSpace(Version) ? Provider : $"v{Version} · {Provider}";
+    public string DiskSpace => EstimatedBytes is long bytes
+        ? (SizeStatus.StartsWith("Partielle", StringComparison.Ordinal) ? "≥ " : "") + SizeFormatter.Format(bytes)
+        : SizeStatus;
+    public string Measurement => SharedInstallLocation ? "Dossier partagé" : EstimatedBytes is null ? "" : SizeStatus switch
+    {
+        "Taille déclarée" => "Déclarée",
+        "Partielle (au moins)" => "Partielle",
+        "Mesurée pendant l’analyse" => "Mesurée",
+        _ => SizeStatus
+    };
+    public bool HasInstallLocation => !string.IsNullOrWhiteSpace(InstallLocation) && System.IO.Path.IsPathFullyQualified(InstallLocation);
+    public string FolderLabel => HasInstallLocation ? InstallLocation! : "Emplacement non déclaré";
+    // A description of the official route, never a promise that a product can be removed.
+    // The provider checks the current installation again when the user requests a review.
+    public string RemovalMethod => Provider is "Steam" or "Epic" ? "Via " + Provider
+        : PackageFullName is not null ? "Via Windows"
+        : string.IsNullOrWhiteSpace(UninstallCommand) ? "À vérifier" : "Méthode officielle";
+    public string RemovalExplanation => Provider is "Steam" or "Epic"
+        ? $"Le lanceur {Provider} vous demandera de confirmer la désinstallation."
+        : "La méthode officielle sera vérifiée avant toute action. La taille libérée peut varier.";
     public long SortSize => EstimatedBytes ?? 0;
     public bool HasKnownSize => EstimatedBytes.HasValue;
     public string SizeStatus { get; init; } = EstimatedBytes.HasValue ? "Taille déclarée" : "Calcul en cours";

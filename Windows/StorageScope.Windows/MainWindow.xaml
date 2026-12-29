@@ -4,203 +4,621 @@
         Style="{StaticResource {x:Type Window}}"
         Title="StorageScope" Icon="/StorageScope;component/Resources/AppIcon.ico" Width="1120" Height="800" MinWidth="740" MinHeight="560"
         Loaded="Window_Loaded">
-  <Grid Margin="18">
+  <Window.Resources>
+    <Style x:Key="SidebarItem" TargetType="ListBoxItem">
+      <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Margin" Value="0,0,0,5"/><Setter Property="Padding" Value="12,0"/>
+      <Setter Property="Height" Value="41"/><Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ListBoxItem">
+            <Grid>
+              <Border x:Name="NavBorder" Background="Transparent" CornerRadius="9" Padding="{TemplateBinding Padding}">
+                <ContentPresenter VerticalAlignment="Center"/>
+              </Border>
+              <Border x:Name="NavFocus" CornerRadius="9" BorderThickness="1" IsHitTestVisible="False"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="NavBorder" Property="Background" Value="{DynamicResource PanelBrush}"/></Trigger>
+              <Trigger Property="IsSelected" Value="True">
+                <Setter TargetName="NavBorder" Property="Background" Value="{DynamicResource SelectionBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource ActiveTextBrush}"/>
+                <Setter Property="FontWeight" Value="SemiBold"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="NavFocus" Property="BorderBrush" Value="{DynamicResource TextBrush}"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <DataTemplate x:Key="RecycleLabel">
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}"/>
+        <TextBlock Text="{Binding}" Margin="8,0,0,0"/>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="UpdateIcon"><TextBlock Text="&#xE896;" Style="{StaticResource Glyph}"/></DataTemplate>
+    <DataTemplate x:Key="RecycleIcon"><TextBlock Text="&#xE74D;" Style="{StaticResource Glyph}"/></DataTemplate>
+    <DataTemplate x:Key="ApplicationDetails">
+      <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="18">
+          <Image Source="{Binding Icon}" Width="54" Height="54" HorizontalAlignment="Left" RenderOptions.BitmapScalingMode="HighQuality"/>
+          <TextBlock Text="{Binding Name}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,14,0,0"/>
+          <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0"/>
+          <TextBlock Text="{Binding Publisher}" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+          <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,14"/>
+          <TextBlock Text="Espace sur disque" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+          <TextBlock Text="{Binding DiskSpace}" FontWeight="SemiBold" FontSize="21" Margin="0,2" TextWrapping="Wrap"/>
+          <TextBlock Text="{Binding Measurement}" FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+          <StackPanel Orientation="Horizontal" Margin="0,14,0,4">
+            <TextBlock Text="&#xE946;" Style="{StaticResource Glyph}" Margin="0,0,7,0"/>
+            <TextBlock Text="{Binding RemovalMethod}" FontWeight="SemiBold"/>
+          </StackPanel>
+          <TextBlock Text="{Binding RemovalExplanation}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+          <Border Height="1" Background="{DynamicResource BorderBrush}" Margin="0,14"/>
+          <TextBlock Text="Emplacement" FontWeight="SemiBold"/>
+          <TextBlock Text="{Binding FolderLabel}" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,5,0,8"/>
+          <Button Click="RevealApplication_Click" IsEnabled="{Binding HasInstallLocation}" HorizontalAlignment="Left" MinHeight="30" Padding="9,4" Margin="0">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" Style="{StaticResource Glyph}" Margin="0,0,7,0"/><TextBlock Text="Afficher dans l’Explorateur"/></StackPanel>
+          </Button>
+        </StackPanel>
+      </ScrollViewer>
+    </DataTemplate>
+    <DataTemplate x:Key="BreadcrumbLabel">
+      <StackPanel Orientation="Horizontal">
+        <TextBlock Text="{Binding}" TextTrimming="CharacterEllipsis" MaxWidth="165" VerticalAlignment="Center"/>
+        <TextBlock Style="{StaticResource Glyph}" Text="&#xE76C;" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="9,0,0,0"/>
+      </StackPanel>
+    </DataTemplate>
+    <DataTemplate x:Key="FileName">
+      <DockPanel Margin="10,0" ToolTip="{Binding Path}">
+        <TextBlock DockPanel.Dock="Left" Text="{Binding IconGlyph}" Style="{StaticResource Glyph}" Foreground="{Binding IconBrush}" Margin="0,0,9,0"/>
+        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+      </DockPanel>
+    </DataTemplate>
+  </Window.Resources>
+  <Grid>
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="Auto"/>
       <RowDefinition Height="*"/>
-      <RowDefinition Height="Auto"/>
     </Grid.RowDefinitions>
-
-    <DockPanel Grid.Row="0" Margin="0,0,0,10">
-      <StackPanel DockPanel.Dock="Top" Margin="4,0,0,12">
-        <StackPanel x:Name="ApplicationTitle" Orientation="Horizontal">
-          <Image Source="/StorageScope;component/Resources/Logo.png" Width="36" Height="36" Margin="0,0,10,0" AutomationProperties.Name="Logo La Brioche"/>
-          <TextBlock Text="{x:Static local:AppIdentity.Title}" FontSize="24" FontWeight="SemiBold" VerticalAlignment="Center"/>
-          <Button x:Name="UpdateStatusButton" Content="↻" Margin="10,0,0,0" MinWidth="36" Click="UpdateStatus_Click" ToolTipService.ShowOnDisabled="True" ToolTip="Recherche de mises à jour au démarrage" AutomationProperties.Name="Recherche de mises à jour au démarrage"/>
+    <Border BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1" Background="{DynamicResource PanelBrush}" Height="63" Padding="14,0">
+      <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel x:Name="ApplicationTitle" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="NavigationToggle" Style="{StaticResource IconAction}" Click="ToggleNavigation_Click"
+                  BorderThickness="0" Background="Transparent" Margin="0,0,11,0" AutomationProperties.Name="Afficher ou masquer la navigation" ToolTip="Afficher ou masquer la navigation">
+            <Border BorderThickness="1.25" BorderBrush="{DynamicResource TextBrush}" Width="16" Height="13" CornerRadius="2">
+              <Border BorderThickness="0,0,1.25,0" BorderBrush="{DynamicResource TextBrush}" HorizontalAlignment="Left" Width="5"/>
+            </Border>
+          </Button>
+          <Border Width="36" Height="36" Background="White" BorderThickness="1" BorderBrush="{DynamicResource BorderBrush}" CornerRadius="9" Padding="2">
+            <Image Source="/StorageScope;component/Resources/Logo.png" AutomationProperties.Name="Logo La Brioche" RenderOptions.BitmapScalingMode="HighQuality"/>
+          </Border>
+          <TextBlock Text="StorageScope" FontSize="17" FontWeight="Bold" VerticalAlignment="Center" Margin="10,0,0,0"/>
+          <TextBlock x:Name="VersionText" FontSize="12" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="9,0,0,0"><Run Text="v"/><Run Text="{x:Static local:AppIdentity.Version}"/></TextBlock>
+          <Button x:Name="UpdateStatusButton" Content="&#xE72C;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Margin="6,0,0,0" Padding="8,3" MinWidth="30" BorderThickness="0"
+                  Click="UpdateStatus_Click" ToolTipService.ShowOnDisabled="True" ToolTip="Recherche de mises à jour au démarrage" AutomationProperties.Name="Recherche de mises à jour au démarrage"/>
         </StackPanel>
-        <TextBlock x:Name="VolumeTitle" Text="Vue d’ensemble — choisissez un volume" Foreground="{DynamicResource MutedBrush}" FontSize="14"/>
-        <TextBlock Visibility="Collapsed" x:Name="WorkflowSteps" Text="1. Analyser   →   2. Choisir   →   3. Vérifier   →   4. Nettoyer" Margin="0,8,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
-      </StackPanel>
-      <WrapPanel>
-        <ComboBox x:Name="DrivePicker" Width="260" SelectionChanged="DrivePicker_SelectionChanged">
+        <ComboBox Grid.Column="1" x:Name="DrivePicker" Tag="&#xEDA2;" Height="34" MaxWidth="210" Margin="10,0,4,0" VerticalAlignment="Center"
+                  HorizontalAlignment="Right" Width="210" SelectionChanged="DrivePicker_SelectionChanged" AutomationProperties.Name="Disque à analyser">
           <ComboBox.ItemTemplate>
-            <DataTemplate>
-              <TextBlock><Run Text="{Binding VolumeLabel, Mode=OneWay}"/><Run Text="  "/><Run Text="{Binding FreeLabel, Mode=OneWay}" Foreground="{DynamicResource MutedBrush}"/></TextBlock>
-            </DataTemplate>
+            <DataTemplate><TextBlock Text="{Binding VolumeLabel}" TextTrimming="CharacterEllipsis" ToolTip="{Binding FreeLabel}"/></DataTemplate>
           </ComboBox.ItemTemplate>
         </ComboBox>
-        <Button x:Name="ScanButton" Content="Analyser le disque" Click="ScanButton_Click" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentTextBrush}"/>
-        <Button x:Name="CancelButton" Content="Annuler" Click="CancelButton_Click" IsEnabled="False"/>
-        <Button x:Name="RefreshApplicationsButton" Content="Actualiser les applications" Click="RefreshButton_Click"/>
-        <Button x:Name="CheckUpdateButton" Content="Mises à jour" Click="CheckUpdate_Click"/>
-        <Button x:Name="RecycleBinButton" Content="Corbeille · Calcul en cours" Click="RecycleBin_Click"/>
-        <Button x:Name="HistoryButton" Content="Historique" Click="History_Click"/>
-        <Button x:Name="OptionsButton" Content="Plus ⋯" ToolTip="Mises à jour, historique et diagnostics" AutomationProperties.Name="Options de StorageScope" Click="Options_Click" Visibility="Collapsed">
-          <Button.ContextMenu><ContextMenu Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}"><MenuItem Header="Filtres et tri" Click="ShowFilters_Click"/><MenuItem Header="Réinitialiser les filtres" Click="ResetFilters_Click"/><MenuItem Header="Rechercher des mises à jour" Click="CheckUpdate_Click"/><MenuItem Header="Historique local" Click="History_Click"/></ContextMenu></Button.ContextMenu>
-        </Button>
-      </WrapPanel>
-    </DockPanel>
-
-    <Border x:Name="UpdateBanner" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource AccentBrush}" BorderThickness="4,1,1,1" CornerRadius="8" Padding="14" Margin="0,0,0,10" AutomationProperties.Name="Nouvelle version de StorageScope disponible">
-      <DockPanel><WrapPanel DockPanel.Dock="Bottom"><Button x:Name="InstallUpdateButton" Content="Mettre à jour et redémarrer" Click="InstallUpdate_Click" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentTextBrush}"/><Button Content="Plus tard" Click="DismissUpdate_Click"/></WrapPanel><StackPanel><TextBlock x:Name="UpdateText" TextWrapping="Wrap"/><TextBlock x:Name="UpdateAvailabilityText" TextWrapping="Wrap" Margin="0,6,0,8" Foreground="{DynamicResource MutedBrush}"/></StackPanel></DockPanel>
-    </Border>
-
-    <Border x:Name="StatusPanel" Grid.Row="2" Background="{DynamicResource PanelBrush}" CornerRadius="10" Padding="12" Margin="0,0,0,12">
-      <Grid>
-        <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-        <ProgressBar x:Name="ScanProgressBar" Height="6" Minimum="0" Maximum="100" Value="0" Foreground="{DynamicResource AccentBrush}"/>
-        <Grid Grid.Row="1" Margin="0,8,0,0">
-          <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
-          <TextBlock x:Name="ScanStatusText" Text="Choisissez un disque puis cliquez sur Analyser. Tout fonctionne hors ligne." TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"/>
-          <TextBlock x:Name="SpaceStatusText" Grid.Column="1" Foreground="{DynamicResource MutedBrush}"/>
-        </Grid>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+          <Button x:Name="RecycleBinButton" Content="Corbeille · Calcul en cours" Click="RecycleBin_Click" ContentTemplate="{StaticResource RecycleLabel}"
+                  ToolTip="{Binding Content,RelativeSource={RelativeSource Self}}" AutomationProperties.Name="{Binding Content,RelativeSource={RelativeSource Self}}"/>
+          <Button x:Name="OptionsButton" Style="{StaticResource IconAction}" Content="&#xE712;" ToolTip="Mises à jour, historique et diagnostics" AutomationProperties.Name="Options de StorageScope" Click="Options_Click">
+            <Button.ContextMenu><ContextMenu Background="{DynamicResource PanelBrush}" Foreground="{DynamicResource TextBrush}" BorderBrush="{DynamicResource BorderBrush}">
+              <MenuItem Header="Filtres et tri" Click="ShowFilters_Click"/>
+              <MenuItem Header="Réinitialiser les filtres" Click="ResetFilters_Click"/>
+              <MenuItem x:Name="CheckUpdateButton" Header="Rechercher des mises à jour" Click="CheckUpdate_Click"/>
+              <MenuItem Header="Historique local" Click="History_Click"/>
+            </ContextMenu></Button.ContextMenu>
+          </Button>
+          <Button x:Name="ScanButton" Style="{StaticResource Primary}" Click="ScanButton_Click" AutomationProperties.Name="Analyser le disque">
+            <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE768;" Style="{StaticResource Glyph}" FontSize="13" Margin="0,0,7,0"/><TextBlock Text="Analyser le disque"/></StackPanel>
+          </Button>
+          <Button x:Name="CancelButton" Style="{StaticResource Primary}" Content="Annuler" Click="CancelButton_Click" IsEnabled="False" Visibility="Collapsed"/>
+        </StackPanel>
       </Grid>
     </Border>
 
+    <Border x:Name="UpdateBanner" Grid.Row="1" Visibility="Collapsed" Background="{DynamicResource SelectionBrush}"
+            BorderBrush="{DynamicResource GaugeBrush}" BorderThickness="4,0,0,0" Padding="14,10" AutomationProperties.Name="Nouvelle version de StorageScope disponible">
+      <DockPanel>
+        <WrapPanel DockPanel.Dock="Bottom" Margin="-4,4,0,-4">
+          <Button x:Name="InstallUpdateButton" Content="Mettre à jour et redémarrer" Click="InstallUpdate_Click" Style="{StaticResource Primary}" MinHeight="30"/>
+          <Button Content="Plus tard" Click="DismissUpdate_Click" MinHeight="30"/>
+        </WrapPanel>
+        <ScrollViewer MaxHeight="76" VerticalScrollBarVisibility="Auto">
+          <StackPanel>
+            <TextBlock x:Name="UpdateText" Foreground="{DynamicResource SelectionTextBrush}" TextWrapping="Wrap"/>
+            <TextBlock x:Name="UpdateAvailabilityText" TextWrapping="Wrap" Margin="0,4,0,0" Foreground="{DynamicResource SelectionMutedBrush}"/>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <Border x:Name="StatusPanel" Grid.Row="2" Background="{DynamicResource PanelBrush}" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,0,0,1">
+      <Border.Style>
+        <Style TargetType="Border">
+          <Style.Triggers>
+            <DataTrigger Binding="{Binding Text,ElementName=ScanStatusText}" Value=""><Setter Property="Visibility" Value="Collapsed"/></DataTrigger>
+          </Style.Triggers>
+        </Style>
+      </Border.Style>
+      <DockPanel>
+        <ProgressBar DockPanel.Dock="Bottom" x:Name="ScanProgressBar" Height="4" Minimum="0" Maximum="100" Value="0" Visibility="Collapsed"/>
+        <TextBlock DockPanel.Dock="Right" x:Name="SpaceStatusText" Foreground="{DynamicResource MutedBrush}" Margin="12,7,18,7"/>
+        <TextBlock x:Name="ScanStatusText" Margin="18,7,0,7" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}"
+                   ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}" AutomationProperties.LiveSetting="Polite"/>
+      </DockPanel>
+    </Border>
+
     <Grid Grid.Row="3">
-    <Grid.ColumnDefinitions><ColumnDefinition x:Name="NavigationColumn" Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="NavigationColumn" Width="217"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
     <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-    <StackPanel Grid.RowSpan="3" Margin="0,0,12,0">
-      <Button Content="☰" HorizontalAlignment="Left" Click="ToggleNavigation_Click" AutomationProperties.Name="Afficher ou réduire la navigation"/>
-      <ListBox x:Name="SectionNavigation" SelectionChanged="SectionNavigation_Changed" BorderThickness="0" Background="Transparent" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="Sections">
-        <ListBox.ItemContainerStyle><Style TargetType="ListBoxItem"><Setter Property="Foreground" Value="{DynamicResource TextBrush}"/><Setter Property="HorizontalContentAlignment" Value="Stretch"/><Setter Property="Margin" Value="0,2"/><Setter Property="Template"><Setter.Value><ControlTemplate TargetType="ListBoxItem"><Border x:Name="NavBorder" Background="Transparent" BorderBrush="Transparent" BorderThickness="2" CornerRadius="8" Padding="{TemplateBinding Padding}"><ContentPresenter/></Border><ControlTemplate.Triggers><Trigger Property="IsSelected" Value="True"><Setter TargetName="NavBorder" Property="Background" Value="{DynamicResource PanelBrush}"/><Setter TargetName="NavBorder" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="NavBorder" Property="Background" Value="{DynamicResource PanelBrush}"/></Trigger><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter TargetName="NavBorder" Property="BorderBrush" Value="{DynamicResource TextBrush}"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter></Style></ListBox.ItemContainerStyle>
-<ListBoxItem Tag="Applications" Padding="8,12" ToolTip="Applications et jeux" AutomationProperties.Name="Applications et jeux"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE71D;" FontFamily="Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center"/><TextBlock Text="Applications et jeux" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel></ListBoxItem>
-<ListBoxItem Tag="Overview" Padding="8,12" ToolTip="Vue d’ensemble" AutomationProperties.Name="Vue d’ensemble"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE9D9;" FontFamily="Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center"/><TextBlock Text="Vue d’ensemble" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel></ListBoxItem>
-<ListBoxItem Tag="Explorer" Padding="8,12" ToolTip="Explorateur" AutomationProperties.Name="Explorateur"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE8B7;" FontFamily="Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center"/><TextBlock Text="Explorateur" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel></ListBoxItem>
-<ListBoxItem Tag="Categories" Padding="8,12" ToolTip="Catégories" AutomationProperties.Name="Catégories"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE80A;" FontFamily="Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center"/><TextBlock Text="Catégories" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel></ListBoxItem>
-<ListBoxItem Tag="Cleanup" Padding="8,12" ToolTip="Nettoyage conseillé" AutomationProperties.Name="Nettoyage conseillé"><StackPanel Orientation="Horizontal"><TextBlock Text="&#xE74D;" FontFamily="Segoe MDL2 Assets" FontSize="18" VerticalAlignment="Center"/><TextBlock Text="Nettoyage conseillé" Margin="10,0,0,0" TextWrapping="Wrap"/></StackPanel></ListBoxItem>
-      </ListBox>
-    </StackPanel>
-    <StackPanel Grid.Column="1" Margin="4,0,0,10"><TextBlock x:Name="SectionHeading" Text="Applications et jeux" FontSize="22" FontWeight="SemiBold"/><TextBlock x:Name="SectionSummary" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/></StackPanel>
-    <StackPanel Grid.Column="1" Grid.Row="1" x:Name="DisplayFilterPanel" Margin="0,0,0,8">
-      <WrapPanel>
-        <TextBlock Text="Rechercher" VerticalAlignment="Center" Margin="4,0,4,0"/>
-        <TextBox x:Name="ListSearch" Width="140" Margin="4" TextChanged="ListSearch_Changed" ToolTip="Nom, extension, chemin ou éditeur" AutomationProperties.Name="Rechercher dans les résultats"/>
-        <ComboBox x:Name="ResultSort" Width="170" DisplayMemberPath="Label" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Ordre des résultats"/>
-        <Button Content="Effacer" ToolTip="Effacer les filtres de cette section" AutomationProperties.Name="Effacer les filtres de cette section" Click="ResetFilters_Click"/><Button x:Name="FilterToggleButton" Content="Filtres" Click="ToggleFilters_Click" ToolTip="Filtrer par catégorie, taille et type"/>
-      </WrapPanel>
+    <Border x:Name="NavigationBackdrop" Grid.RowSpan="3" Grid.ColumnSpan="2" Panel.ZIndex="2" Visibility="Collapsed" Background="#2E000000" MouseLeftButtonUp="DismissNavigation"/>
+    <Border x:Name="NavigationPanel" Grid.RowSpan="3" Grid.ColumnSpan="2" Panel.ZIndex="3" Width="217" HorizontalAlignment="Left"
+            Padding="12,19" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource BorderBrush}" Background="{DynamicResource SidebarBrush}">
+      <DockPanel>
+        <StackPanel DockPanel.Dock="Bottom">
+          <Border x:Name="SidebarDisk" Style="{StaticResource Surface}" CornerRadius="12" Padding="14" Visibility="Collapsed">
+            <StackPanel>
+              <DockPanel><TextBlock Style="{StaticResource Glyph}" Text="&#xEDA2;" Foreground="{DynamicResource MutedBrush}" Margin="0,0,7,0"/>
+                <TextBlock x:Name="SidebarDriveName" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/></DockPanel>
+              <ProgressBar x:Name="DiskUsage" Height="6" Margin="0,10" Maximum="1" AutomationProperties.Name="Part occupée du disque"/>
+              <TextBlock x:Name="DiskUsageLabel" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap"/>
+            </StackPanel>
+          </Border>
+          <StackPanel Orientation="Horizontal" Margin="12,15,0,0" ToolTip="Aucune télémétrie. Les liens et les fichiers en ligne sont exclus du nettoyage.">
+            <TextBlock Style="{StaticResource Glyph}" Text="&#xE72E;" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0"/>
+            <TextBlock x:Name="PrivacyFooter" Text="Analyse locale" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
+          </StackPanel>
+        </StackPanel>
+        <ListBox x:Name="SectionNavigation" SelectionChanged="SectionNavigation_Changed" ItemContainerStyle="{StaticResource SidebarItem}"
+                 BorderThickness="0" Background="Transparent" Foreground="{DynamicResource TextBrush}" AutomationProperties.Name="Sections"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+          <ListBoxItem Tag="Applications" ToolTip="Applications et jeux" AutomationProperties.Name="Applications et jeux">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE80A;" Style="{StaticResource Glyph}" Width="21" FontSize="17"/>
+              <TextBlock Text="Applications et jeux" Margin="10,0,0,0"/>
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem Tag="Overview" ToolTip="Vue d’ensemble" AutomationProperties.Name="Vue d’ensemble">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE9D9;" Style="{StaticResource Glyph}" Width="21" FontSize="17"/>
+              <TextBlock Text="Vue d’ensemble" Margin="10,0,0,0"/>
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem Tag="Explorer" ToolTip="Explorateur" AutomationProperties.Name="Explorateur">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE8B7;" Style="{StaticResource Glyph}" Width="21" FontSize="17"/>
+              <TextBlock Text="Explorateur" Margin="10,0,0,0"/>
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem Tag="Categories" ToolTip="Catégories" AutomationProperties.Name="Catégories">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xEB05;" Style="{StaticResource Glyph}" Width="21" FontSize="17"/>
+              <TextBlock Text="Catégories" Margin="10,0,0,0"/>
+            </StackPanel>
+          </ListBoxItem>
+          <ListBoxItem Tag="Cleanup" ToolTip="Nettoyage conseillé" AutomationProperties.Name="Nettoyage conseillé">
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Text="&#xE945;" Style="{StaticResource Glyph}" Width="21" FontSize="17"/>
+              <TextBlock Text="Nettoyage conseillé" Margin="10,0,0,0"/>
+            </StackPanel>
+          </ListBoxItem>
+        </ListBox>
+      </DockPanel>
+    </Border>
+
+    <DockPanel Grid.Column="1" Margin="22,18,22,12">
+      <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+        <Border x:Name="SearchPanel" CornerRadius="8" BorderThickness="1" Height="34" Width="260" Background="{DynamicResource PanelBrush}">
+          <Border.Style><Style TargetType="Border">
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}"/>
+            <Style.Triggers><Trigger Property="IsKeyboardFocusWithin" Value="True"><Setter Property="BorderBrush" Value="{DynamicResource GaugeBrush}"/></Trigger></Style.Triggers>
+          </Style></Border.Style>
+          <DockPanel Margin="10,0,2,0">
+            <TextBlock Style="{StaticResource Glyph}" Text="&#xE721;" Foreground="{DynamicResource MutedBrush}" Margin="0,0,8,0"/>
+            <Button x:Name="ClearSearch" DockPanel.Dock="Right" Style="{StaticResource IconAction}" Content="&#xE711;" FontSize="11" Margin="0" Width="26" Height="26"
+                    MinHeight="26" Padding="3" BorderThickness="0" Click="ClearSearch_Click" AutomationProperties.Name="Effacer la recherche" ToolTip="Effacer la recherche" Visibility="Collapsed"/>
+            <Grid>
+              <TextBlock x:Name="SearchPrompt" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" IsHitTestVisible="False" TextTrimming="CharacterEllipsis"/>
+              <TextBox x:Name="ListSearch" TextChanged="ListSearch_Changed" Padding="0" BorderThickness="0" Background="Transparent" ToolTip="Nom, extension, chemin ou éditeur · Ctrl+F" AutomationProperties.Name="Rechercher dans les résultats"/>
+            </Grid>
+          </DockPanel>
+        </Border>
+        <Button x:Name="CategoryMode" Click="CategoryMode_Click" Margin="9,0,0,0" Content="Tous les fichiers" Visibility="Collapsed"/>
+        <Button x:Name="RecalculateButton" Style="{StaticResource IconAction}" Content="&#xE72C;" Margin="9,0,0,0" Click="CalculateCleanup_Click"
+                AutomationProperties.Name="Recalculer le nettoyage" ToolTip="Recalculer le nettoyage" Visibility="Collapsed"/>
+        <Button x:Name="RefreshApplicationsButton" Style="{StaticResource IconAction}" Content="&#xE72C;" Margin="9,0,0,0" Click="RefreshButton_Click"
+                ToolTip="Actualiser les applications et les jeux" AutomationProperties.Name="Actualiser les applications et les jeux"/>
+        <Button x:Name="ChangeStorageButton" Style="{StaticResource IconAction}" Content="&#xEDA2;" Margin="9,0,0,0" Click="ChangeStorage_Click"
+                AutomationProperties.Name="Changer de stockage" ToolTip="Changer de stockage" Visibility="Collapsed"/>
+        <Button x:Name="RefreshExplorerButton" Style="{StaticResource IconAction}" Content="&#xE72C;" Margin="9,0,0,0" Click="RefreshExplorer_Click"
+                AutomationProperties.Name="Actualiser l’Explorateur" ToolTip="Actualiser l’Explorateur" Visibility="Collapsed"/>
+      </StackPanel>
+      <StackPanel Margin="0,0,10,0">
+        <TextBlock x:Name="SectionHeading" Text="Applications et jeux" FontSize="26" FontWeight="Bold" TextTrimming="CharacterEllipsis"/>
+        <TextBlock x:Name="SectionSummary" Foreground="{DynamicResource MutedBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+      </StackPanel>
+    </DockPanel>
+
+    <StackPanel Grid.Column="1" Grid.Row="1" x:Name="DisplayFilterPanel" Margin="18,-4,18,10">
+      <Border x:Name="OverviewCard" Style="{StaticResource Surface}" Margin="4,4,4,10" Padding="16,12" Visibility="Collapsed">
+        <StackPanel>
+          <DockPanel>
+            <TextBlock DockPanel.Dock="Right" x:Name="OverviewVolumeUsed" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+            <TextBlock Style="{StaticResource Glyph}" Text="&#xEDA2;" Margin="0,0,9,0"/>
+            <TextBlock x:Name="OverviewVolumeName" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          </DockPanel>
+          <ProgressBar Maximum="1" Height="8" Margin="0,9" Value="{Binding Value,ElementName=DiskUsage, Mode=OneWay}" Foreground="{Binding Foreground,ElementName=DiskUsage}"
+                       Visibility="{Binding Visibility,ElementName=DiskUsage}" AutomationProperties.Name="Part occupée du disque"/>
+          <DockPanel x:Name="OverviewMetrics" Margin="0,0,0,7">
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="10,0,0,0">
+              <TextBlock x:Name="FilesText" Text="—" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Text=" fichiers ·" Margin="3,0,4,0" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock x:Name="DirectoriesText" Text="—" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Text=" dossiers ·" Margin="3,0,4,0" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock x:Name="ErrorsText" Text="—" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock Text=" accès refusés" Margin="3,0,4,0" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+            </StackPanel>
+            <TextBlock x:Name="UnattributedSpace" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+          </DockPanel>
+          <Grid x:Name="OverviewBreakdown">
+            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+            <Grid Margin="0,3,16,0">
+              <local:CategoryRing x:Name="UsageRing" Width="91" Height="91" IsHitTestVisible="False"/>
+              <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                <Viewbox MaxWidth="64" StretchDirection="DownOnly">
+                  <TextBlock x:Name="IdentifiedText" Text="—" FontSize="12" FontWeight="SemiBold"/>
+                </Viewbox>
+                <TextBlock x:Name="IdentifiedLabel" Text="identifiés" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center"/>
+              </StackPanel>
+            </Grid>
+            <ItemsControl Grid.Column="1" x:Name="OverviewCategories" VerticalAlignment="Center">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Button Click="OverviewCategory_Click" Background="Transparent" BorderThickness="0" HorizontalContentAlignment="Stretch"
+                          MinHeight="28" Padding="6,3" Margin="2,3" FontSize="12" ToolTip="{Binding Details}" AutomationProperties.Name="{Binding Name}">
+                    <DockPanel>
+                      <Ellipse Width="9" Height="9" Fill="{Binding IconBrush}" Margin="0,0,7,0"/>
+                      <TextBlock DockPanel.Dock="Right" Text="{Binding DisplaySize}" FontWeight="SemiBold" Margin="8,0,0,0"/>
+                      <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                  </Button>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </Grid>
+        </StackPanel>
+      </Border>
+      <Grid x:Name="ExplorerNavigationBar" Margin="4,0,4,7" Visibility="Collapsed">
+        <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel Orientation="Horizontal">
+          <Button x:Name="NavBack" Style="{StaticResource IconAction}" Content="&#xE76B;" Margin="0,0,7,0" Width="32" MinHeight="30" Height="30" FontSize="13" Click="ExplorerBack_Click" AutomationProperties.Name="Précédent" ToolTip="Précédent"/>
+          <Button x:Name="NavForward" Style="{StaticResource IconAction}" Content="&#xE76C;" Margin="0,0,7,0" Width="32" MinHeight="30" Height="30" FontSize="13" Click="ExplorerForward_Click" AutomationProperties.Name="Suivant" ToolTip="Suivant"/>
+          <Button x:Name="NavParent" Style="{StaticResource IconAction}" Content="&#xE74A;" Margin="0,0,7,0" Width="32" MinHeight="30" Height="30" FontSize="13" Click="ParentButton_Click" AutomationProperties.Name="Dossier parent" ToolTip="Dossier parent"/>
+          <Button x:Name="NavHome" Style="{StaticResource IconAction}" Content="&#xE80F;" Margin="0,0,7,0" Width="32" MinHeight="30" Height="30" FontSize="13" Click="ExplorerRoot_Click" AutomationProperties.Name="Racine du disque" ToolTip="Racine du disque"/>
+        </StackPanel>
+        <Grid Grid.Column="1" Margin="0,0,10,0">
+          <DockPanel x:Name="BreadcrumbPanel">
+            <Button DockPanel.Dock="Right" x:Name="ExplorerPathDisplay" Content="&#xE70F;" Style="{StaticResource IconAction}" Height="30" MinHeight="30" Width="30"
+                    FontSize="13" Margin="3,0,0,0" BorderThickness="0" Background="Transparent" Click="EditExplorerPath_Click"
+                    ToolTip="Modifier le chemin · Ctrl+L" AutomationProperties.Name="Modifier le chemin du dossier"/>
+            <ScrollViewer x:Name="BreadcrumbScroller" HorizontalScrollBarVisibility="Hidden" VerticalScrollBarVisibility="Disabled" VerticalAlignment="Center">
+              <StackPanel x:Name="ExplorerBreadcrumbs" Orientation="Horizontal"/>
+            </ScrollViewer>
+          </DockPanel>
+          <TextBox x:Name="ExplorerPathBox" Visibility="Collapsed" Padding="8,4" IsUndoEnabled="False" KeyDown="ExplorerPathBox_KeyDown"
+                   LostKeyboardFocus="ExplorerPathBox_LostFocus" AutomationProperties.Name="Chemin du dossier"/>
+        </Grid>
+        <Border Grid.Column="2" CornerRadius="8" Background="{DynamicResource TrackBrush}" Padding="2" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <Button x:Name="ExplorerCombinedButton" Content="Liste et bulles" Padding="11,3" MinHeight="26" Margin="0" BorderThickness="0" Click="ShowBubbles_Click"/>
+            <Button x:Name="ExplorerListButton" Content="Liste seule" Padding="11,3" MinHeight="26" Margin="0" BorderThickness="0" Click="ShowExplorerList_Click"/>
+          </StackPanel>
+        </Border>
+      </Grid>
+      <DockPanel x:Name="FilterStrip">
+        <Button x:Name="ViewCategories" DockPanel.Dock="Right" Click="ViewCategories_Click" Visibility="Collapsed"
+                Background="Transparent" BorderThickness="0" MinHeight="32" Padding="6,3" Content="Toutes les catégories"/>
+        <Button DockPanel.Dock="Right" x:Name="DirectFilesButton" Content="Fichiers du dossier" MinHeight="32" Click="DirectFiles_Click" Visibility="Collapsed"/>
+        <WrapPanel>
+        <ComboBox x:Name="ApplicationSourceFilter" Width="175" Tag="&#xE80A;" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Filtrer les applications par source"/>
+        <ComboBox x:Name="MinimumSizeFilter" Width="150" Tag="&#xEDA2;" DisplayMemberPath="Label" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Taille minimale"/>
+        <ComboBox x:Name="ResultSort" Width="182" Tag="&#xE8CB;" DisplayMemberPath="Label" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Ordre des résultats"/>
+        <Button x:Name="FilterToggleButton" Content="Filtres" MinHeight="32" Click="ToggleFilters_Click" ToolTip="Filtrer par catégorie et type"/>
+        <Button x:Name="ResetDisplayButton" Style="{StaticResource IconAction}" Content="&#xE7A7;" Height="32" MinHeight="32" ToolTip="Réinitialiser la recherche, le tri et les filtres" AutomationProperties.Name="Réinitialiser les filtres de cette section" Click="ResetFilters_Click"/>
+        </WrapPanel>
+      </DockPanel>
       <WrapPanel x:Name="ExtraFilters" Visibility="Collapsed">
-        <ComboBox x:Name="CategoryFilter" Width="195" DisplayMemberPath="Label" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Filtrer par catégorie"/>
-        <ComboBox x:Name="MinimumSizeFilter" Width="150" DisplayMemberPath="Label" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Taille minimale"/>
-        <ComboBox x:Name="EntryKindFilter" Width="150" DisplayMemberPath="Label" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Fichiers ou dossiers"/>
-        <Button Content="Réinitialiser" Click="ResetFilters_Click"/>
+        <ComboBox x:Name="CategoryFilter" Width="222" DisplayMemberPath="Label" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Filtrer par catégorie"/>
+        <ComboBox x:Name="EntryKindFilter" Width="176" DisplayMemberPath="Label" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Fichiers ou dossiers"/>
       </WrapPanel>
     </StackPanel>
-    <TabControl Grid.Column="1" Grid.Row="2" x:Name="MainTabs" SelectedIndex="0" SelectionChanged="MainTabs_SelectionChanged">
+    <TabControl Grid.Column="1" Grid.Row="2" Margin="22,0,22,16" x:Name="MainTabs" SelectedIndex="0" SelectionChanged="MainTabs_SelectionChanged">
       <TabControl.Template><ControlTemplate TargetType="TabControl"><ContentPresenter ContentSource="SelectedContent"/></ControlTemplate></TabControl.Template>
       <TabItem x:Name="ApplicationsTab" Header="Applications et jeux" Tag="Applications">
-        <Grid Margin="12">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <StackPanel><TextBlock Text="Désinstallation officielle · sauvegardes conservées · tailles calculées en arrière-plan. L’espace réellement libéré dépend des composants partagés et du désinstalleur." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="4,4,4,6"/><ComboBox x:Name="ApplicationSourceFilter" SelectionChanged="DisplayFilter_Changed" AutomationProperties.Name="Filtrer les applications par source" Margin="4,0,4,8"/></StackPanel>
-          <DataGrid Grid.Row="1" x:Name="ApplicationsGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" SelectionChanged="ApplicationSelection_Changed">
-            <DataGrid.Columns>
-                <DataGridTemplateColumn Header="Application / jeu" Width="2*" MinWidth="180"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal" Margin="4"><Image Source="{Binding Icon}" Width="32" Height="32" Margin="0,0,10,0"/><TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"/></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Source" Binding="{Binding Source}" Width="140"/>
-                <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Taille et fiabilité" Binding="{Binding DisplaySize}" Width="210" MinWidth="170"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Éditeur et version" Binding="{Binding Details}" Width="2*"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Emplacement" Binding="{Binding InstallLocation}" Width="3*"/>
-            </DataGrid.Columns>
-          </DataGrid>
-          <Button Grid.Row="2" x:Name="UninstallButton" Content="Vérifier la désinstallation…" HorizontalAlignment="Right" Click="UninstallApplication_Click"/>
+        <Grid>
+          <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <Border Style="{StaticResource Surface}">
+            <Grid>
+              <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+              <DataGrid x:Name="ApplicationsGrid" Margin="1,3,1,7" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                        SelectionChanged="ApplicationSelection_Changed" RowHeight="59" AutomationProperties.Name="Applications et jeux installés">
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="Application" Width="*" MinWidth="170">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <Grid Height="59" ToolTip="{Binding Name}">
+                          <Grid.ColumnDefinitions><ColumnDefinition Width="58"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                          <Border HorizontalAlignment="Left" Width="3">
+                            <Border.Style>
+                              <Style TargetType="Border"><Style.Triggers>
+                                <DataTrigger Binding="{Binding IsSelected,RelativeSource={RelativeSource AncestorType=DataGridRow}}" Value="True">
+                                  <Setter Property="Background" Value="{DynamicResource GaugeBrush}"/>
+                                </DataTrigger>
+                              </Style.Triggers></Style>
+                            </Border.Style>
+                          </Border>
+                          <Image Source="{Binding Icon}" Width="35" Height="35" RenderOptions.BitmapScalingMode="HighQuality"/>
+                          <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,6,0">
+                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource DetailText}" Margin="0,3,0,0"/>
+                          </StackPanel>
+                        </Grid>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTemplateColumn Header="Espace sur disque" Width="144">
+                    <DataGridTemplateColumn.CellTemplate>
+                      <DataTemplate>
+                        <StackPanel VerticalAlignment="Center" Margin="10,0,0,0" ToolTip="{Binding DisplaySize}">
+                          <TextBlock Text="{Binding DiskSpace}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+                          <TextBlock Text="{Binding Measurement}" Style="{StaticResource DetailText}" Margin="0,3,0,0"/>
+                        </StackPanel>
+                      </DataTemplate>
+                    </DataGridTemplateColumn.CellTemplate>
+                  </DataGridTemplateColumn>
+                  <DataGridTextColumn Header="Désinstallation" Binding="{Binding RemovalMethod}" ElementStyle="{DynamicResource CellText}" Width="148"/>
+                </DataGrid.Columns>
+              </DataGrid>
+              <StackPanel x:Name="EmptyInventory" VerticalAlignment="Center" Margin="10,30,10,0" Visibility="Collapsed">
+                <TextBlock Text="&#xE80A;" Style="{StaticResource Glyph}" FontSize="32" Foreground="{DynamicResource MutedBrush}"/>
+                <TextBlock x:Name="EmptyInventoryTitle" FontSize="17" FontWeight="SemiBold" TextAlignment="Center" Margin="0,12,0,4"/>
+                <TextBlock x:Name="EmptyInventoryHint" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" TextAlignment="Center"/>
+              </StackPanel>
+              <Border Grid.Column="1" x:Name="InventoryInspector" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource BorderBrush}"
+                      CornerRadius="0,13,13,0" Background="{DynamicResource InputBrush}" Width="255" Visibility="Collapsed">
+                <ContentControl Content="{Binding SelectedItem, ElementName=ApplicationsGrid}" ContentTemplate="{StaticResource ApplicationDetails}"/>
+              </Border>
+            </Grid>
+          </Border>
+          <DockPanel Grid.Row="1" Margin="0,14,0,0">
+            <Button DockPanel.Dock="Right" x:Name="UninstallButton" Style="{StaticResource Primary}" Margin="0"
+                    Content="Vérifier la désinstallation…" IsEnabled="False" Click="UninstallApplication_Click"/>
+            <Button DockPanel.Dock="Right" x:Name="AppDetailsButton" Margin="0,0,10,0" Click="AppDetails_Click" Visibility="Collapsed">
+              <StackPanel Orientation="Horizontal"><TextBlock Text="&#xE946;" Style="{StaticResource Glyph}" Margin="0,0,7,0"/><TextBlock Text="Détails"/></StackPanel>
+            </Button>
+            <DockPanel VerticalAlignment="Center" Margin="0,0,8,0">
+              <TextBlock Text="&#xEA18;" Style="{StaticResource Glyph}" Foreground="{DynamicResource MutedBrush}" FontSize="13" Margin="0,0,8,0"/>
+              <TextBlock Text="Documents et sauvegardes conservés par défaut" Foreground="{DynamicResource MutedBrush}" FontSize="12" TextWrapping="Wrap"
+                         ToolTip="La désinstallation passe par la méthode officielle. L’espace libéré dépend des composants partagés et du désinstalleur."/>
+            </DockPanel>
+          </DockPanel>
         </Grid>
       </TabItem>
-
       <TabItem x:Name="OverviewTab" Header="Vue d’ensemble" Tag="Overview">
-        <Grid Margin="12">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-          <WrapPanel Margin="0,0,0,12">
-            <GroupBox MinWidth="170" Header="Espace identifié"><TextBlock x:Name="IdentifiedText" Text="—" FontSize="24" FontWeight="SemiBold"/></GroupBox>
-            <GroupBox Header="Fichiers"><TextBlock x:Name="FilesText" Text="—" FontSize="24" FontWeight="SemiBold"/></GroupBox>
-            <GroupBox Header="Dossiers"><TextBlock x:Name="DirectoriesText" Text="—" FontSize="24" FontWeight="SemiBold"/></GroupBox>
-            <GroupBox Header="Refus d’accès"><TextBlock x:Name="ErrorsText" Text="—" FontSize="24" FontWeight="SemiBold"/></GroupBox>
-          </WrapPanel><ScrollViewer Grid.Row="1" MaxHeight="160" VerticalScrollBarVisibility="Auto"><ItemsControl x:Name="OverviewCategories"><ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel/></ItemsPanelTemplate></ItemsControl.ItemsPanel><ItemsControl.ItemTemplate><DataTemplate><Button Click="OverviewCategory_Click" Padding="12" Margin="3" MinWidth="148" HorizontalContentAlignment="Left"><StackPanel><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding IconGlyph}" Foreground="{Binding IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0"/><TextBlock Text="{Binding Name}"/></StackPanel><TextBlock Text="{Binding DisplaySize}" FontWeight="SemiBold" Margin="0,5,0,0"/></StackPanel></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
-          <GroupBox Grid.Row="2" Header="Fichiers les plus volumineux">
-            <DataGrid x:Name="LargestFilesGrid" ItemsSource="{Binding LargestFiles}" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended">
+        <Grid>
+          <Border Style="{StaticResource Surface}" Padding="4,5,4,7">
+            <DataGrid x:Name="LargestFilesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended"
+                      AutomationProperties.Name="Fichiers les plus volumineux">
               <DataGrid.Columns>
-                <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Nom" Binding="{Binding Name}" Width="2*" MinWidth="180"/>
-                <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Taille" Binding="{Binding DisplaySize}" Width="120"/>
-                <DataGridTemplateColumn Header="Catégorie" Width="180"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding IconGlyph}" Foreground="{Binding IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="4,0,8,0"/><TextBlock Text="{Binding Type}"/></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
-                <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Emplacement" Binding="{Binding Path}" Width="3*"/>
+                <DataGridTemplateColumn Header="Nom" CellTemplate="{StaticResource FileName}" Width="2*" MinWidth="160"/>
+                <DataGridTextColumn Header="Sur disque" ElementStyle="{DynamicResource CellText}" Binding="{Binding DisplaySize}" Width="116"/>
+                <DataGridTextColumn Header="Catégorie" ElementStyle="{DynamicResource CellText}" Binding="{Binding CategoryName}" Width="185"/>
+                <DataGridTextColumn Header="Emplacement" ElementStyle="{DynamicResource CellText}" Binding="{Binding Path}" Width="2*"/>
               </DataGrid.Columns>
             </DataGrid>
-          </GroupBox>
+          </Border>
+          <Border x:Name="OverviewEmpty" Style="{StaticResource Surface}" Visibility="Collapsed">
+            <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="426" Margin="14">
+              <TextBlock Text="&#xEDA2;" Style="{StaticResource Glyph}" FontSize="39" Foreground="{DynamicResource MutedBrush}"/>
+              <TextBlock x:Name="OverviewEmptyTitle" Text="Repérez les fichiers volumineux" FontSize="21" FontWeight="SemiBold" TextAlignment="Center" Margin="0,14,0,6"/>
+              <TextBlock x:Name="OverviewEmptyDetail" Text="L’analyse mesure l’espace occupé par vos fichiers sur ce disque. Elle reste sur cet appareil."
+                         Foreground="{DynamicResource MutedBrush}" TextAlignment="Center" TextWrapping="Wrap" FontSize="14"/>
+              <Button x:Name="OverviewScan" Style="{StaticResource Primary}" Content="Analyser le disque" Click="ScanButton_Click" HorizontalAlignment="Center" Margin="0,16,0,0"/>
+            </StackPanel>
+          </Border>
         </Grid>
       </TabItem>
 
       <TabItem x:Name="ExplorerTab" Header="Explorateur" Tag="Explorer">
-        <Grid Margin="12">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <Grid x:Name="ExplorerNavigationBar">
-            <Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="0"/></Grid.ColumnDefinitions>
-            <StackPanel Orientation="Horizontal"><Button Content="←" Click="ExplorerBack_Click" AutomationProperties.Name="Dossier précédent"/><Button Content="→" Click="ExplorerForward_Click" AutomationProperties.Name="Dossier suivant"/><Button Content="↑ Parent" Click="ParentButton_Click"/><Button Content="Racine" Click="ExplorerRoot_Click"/><Button Content="Stockages" Click="ChangeStorage_Click" ToolTip="Changer de stockage" AutomationProperties.Name="Changer de stockage"/></StackPanel>
-            <TextBox x:Name="ExplorerPathBox" Grid.Column="1" Margin="6,4" Visibility="Collapsed" IsUndoEnabled="False" KeyDown="ExplorerPathBox_KeyDown" LostKeyboardFocus="ExplorerPathBox_LostFocus"/>
-            <Button x:Name="ExplorerPathDisplay" Grid.Column="1" Margin="6,4" HorizontalContentAlignment="Left" Click="EditExplorerPath_Click" ToolTip="Modifier le chemin du dossier"><Button.Content><TextBlock TextTrimming="CharacterEllipsis"/></Button.Content></Button>
-            <TextBox x:Name="ExplorerSearchBox" Visibility="Collapsed" Grid.Column="1" Text="{Binding Text,ElementName=ListSearch,Mode=TwoWay,UpdateSourceTrigger=PropertyChanged}" Margin="6,4" TextChanged="ExplorerSearchBox_TextChanged" ToolTip="Rechercher dans le dossier" AutomationProperties.Name="Rechercher dans ce dossier"/>
-            <Button x:Name="ExplorerCompactFiltersButton" Grid.Column="2" Content="Filtres" Click="ShowFilters_Click" Visibility="Collapsed" ToolTip="Afficher les filtres et le tri"/>
-          </Grid>
+        <Grid>
+          <Border Style="{StaticResource Surface}" x:Name="ExplorerCard" Padding="12">
+           <Grid>
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <TextBlock x:Name="BubbleStatus" Text="Préparation du graphique…" Foreground="{DynamicResource MutedBrush}" FontSize="12"
+                       TextTrimming="CharacterEllipsis" Margin="0,0,0,8" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
           <Grid Grid.Row="1" x:Name="ExplorerSplit">
             <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="1.2*"/></Grid.ColumnDefinitions>
             <Grid.RowDefinitions><RowDefinition Height="*"/><RowDefinition Height="0"/></Grid.RowDefinitions>
-<DataGrid Grid.Column="0" x:Name="ExplorerGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" MouseDoubleClick="ExplorerGrid_MouseDoubleClick" Margin="0,8" SelectionChanged="ExplorerSelection_Changed" LoadingRow="ExplorerRow_Loading">
+<DataGrid Grid.Column="0" x:Name="ExplorerGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended" MouseDoubleClick="ExplorerGrid_MouseDoubleClick" Margin="0" SelectionChanged="ExplorerSelection_Changed" LoadingRow="ExplorerRow_Loading">
             <DataGrid.Columns>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Nom" Binding="{Binding Name}" Width="2*" MinWidth="180"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Taille" Binding="{Binding DisplaySize}" Width="120"/>
+              <DataGridTemplateColumn Header="Nom" CellTemplate="{StaticResource FileName}" Width="2*" MinWidth="115"/>
+              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Sur disque" Binding="{Binding DisplaySize}" Width="115" MinWidth="104"/>
               <DataGridTemplateColumn Header="Type" Width="180"><DataGridTemplateColumn.CellTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding IconGlyph}" Foreground="{Binding IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="4,0,8,0"/><TextBlock Text="{Binding Type}"/></StackPanel></DataTemplate></DataGridTemplateColumn.CellTemplate></DataGridTemplateColumn>
               <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Modifié" Binding="{Binding Modified}" Width="170"/>
               <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Chemin" Binding="{Binding Path}" Width="3*"/>
             </DataGrid.Columns>
           </DataGrid>
             <Grid x:Name="BubblePanel" Grid.Column="1" Margin="12,8,0,8"><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
-              <StackPanel><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled"><StackPanel x:Name="ExplorerBreadcrumbs" Orientation="Horizontal"/></ScrollViewer><TextBlock x:Name="BubbleStatus" Text="Préparation du graphique…" TextWrapping="Wrap"/></StackPanel>
               <Canvas Grid.Row="1" x:Name="BubbleCanvas" ClipToBounds="True" SizeChanged="BubbleCanvas_SizeChanged" Background="Transparent"/>
               <TextBlock Grid.Row="1" x:Name="BubbleEmptyState" Visibility="Collapsed" TextWrapping="Wrap" TextAlignment="Center" VerticalAlignment="Center" Margin="16" Foreground="{DynamicResource MutedBrush}" IsHitTestVisible="False"/>
             </Grid>
             <Border x:Name="ExplorerLoadingPanel" Grid.ColumnSpan="2" Grid.RowSpan="2" Visibility="Collapsed" Background="{DynamicResource PanelBrush}" CornerRadius="12" HorizontalAlignment="Right" VerticalAlignment="Top" MaxWidth="280" Margin="8"><StackPanel VerticalAlignment="Center"><local:BriocheLoader x:Name="ExplorerLoader"/><Button Content="Annuler le chargement" Click="CancelExplorer_Click" HorizontalAlignment="Center"/></StackPanel></Border>
           </Grid>
           <Image x:Name="ExplorerTransitionSnapshot" Grid.Row="1" Stretch="Fill" IsHitTestVisible="False" Visibility="Collapsed"/>
-          <WrapPanel Grid.Row="2"><Button x:Name="ExplorerCombinedButton" Content="Liste et bulles" Click="ShowBubbles_Click"/><Button x:Name="ExplorerListButton" Content="Liste seule" Click="ShowExplorerList_Click"/><Button x:Name="DirectFilesButton" Content="Fichiers dans ce dossier — Voir la liste" Click="DirectFiles_Click"/><TextBlock x:Name="BubbleLegend" Text="Les espaces entre bulles ne représentent pas l’espace libre." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="4"/></WrapPanel>
-          <StackPanel Grid.Row="2" Visibility="Collapsed" Orientation="Horizontal" HorizontalAlignment="Right">
-            <Button Content="Ouvrir" Click="OpenSelection_Click"/>
-            <Button Content="Afficher dans l’Explorateur" Click="RevealSelection_Click"/>
-            <Button Content="Mettre à la Corbeille…" Click="TrashSelection_Click"/>
-          </StackPanel>
-          <Border x:Name="StorageChooser" Grid.RowSpan="3" Visibility="Collapsed" Background="{DynamicResource PanelBrush}" Padding="12">
-            <DockPanel><StackPanel DockPanel.Dock="Top"><TextBlock Text="Choisir un stockage" FontSize="24" FontWeight="SemiBold"/><TextBlock x:Name="StorageChooserMessage" Text="Ouvrez un stockage pour explorer sa racine." TextWrapping="Wrap" Margin="0,8"/><Button Content="Actualiser les stockages" Click="ChangeStorage_Click" HorizontalAlignment="Left"/></StackPanel>
-              <ScrollViewer VerticalScrollBarVisibility="Auto"><ItemsControl x:Name="StorageChoices"><ItemsControl.ItemTemplate><DataTemplate><Button Click="StorageChoice_Click" AutomationProperties.Name="{Binding VolumeLabel}" AutomationProperties.HelpText="{Binding CapacityLabel}" HorizontalContentAlignment="Stretch" Margin="0,5" Padding="16"><StackPanel><StackPanel Orientation="Horizontal"><TextBlock Text="&#xEDA2;" FontFamily="Segoe MDL2 Assets" FontSize="26" Margin="0,0,12,0"/><TextBlock Text="{Binding VolumeLabel}" FontSize="18" TextWrapping="Wrap"/></StackPanel><TextBlock Text="{Binding Root}" Margin="0,8,0,0"/><TextBlock Text="{Binding CapacityLabel}"/><TextBlock Text="{Binding FreeLabel}"/></StackPanel></Button></DataTemplate></ItemsControl.ItemTemplate></ItemsControl></ScrollViewer>
+            <TextBlock Grid.Row="2" x:Name="BubbleLegend" Text="Surfaces proportionnelles · Les espaces entre bulles ne représentent pas l’espace libre."
+                       FontSize="12" TextTrimming="CharacterEllipsis" Foreground="{DynamicResource MutedBrush}" Margin="0,8,0,0"/>
+           </Grid>
+          </Border>
+          <Border x:Name="StorageChooser" Visibility="Collapsed" Background="{DynamicResource PageBrush}">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" x:Name="StorageChooserMessage" Text="Choisissez un stockage pour ouvrir sa racine." TextWrapping="Wrap" Visibility="Collapsed"/>
+              <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ItemsControl x:Name="StorageChoices">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                      <Button Click="StorageChoice_Click" AutomationProperties.Name="{Binding VolumeLabel}" AutomationProperties.HelpText="{Binding CapacityLabel}"
+                              HorizontalContentAlignment="Stretch" Margin="0,0,0,12" Padding="18">
+                        <DockPanel>
+                          <TextBlock Text="&#xEDA2;" Style="{StaticResource Glyph}" Foreground="{DynamicResource MutedBrush}" FontSize="24" Margin="0,0,16,0"/>
+                          <TextBlock DockPanel.Dock="Right" Text="&#xE76C;" Style="{StaticResource Glyph}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="16,0,0,0"/>
+                          <StackPanel>
+                            <DockPanel>
+                              <TextBlock DockPanel.Dock="Right" Text="{Binding Root}" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center" Margin="10,0,0,0" MaxWidth="140" TextTrimming="CharacterEllipsis"/>
+                              <TextBlock Text="{Binding VolumeLabel}" FontSize="15" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+                            </DockPanel>
+                            <ProgressBar Value="{Binding UsedFraction, Mode=OneWay}" Maximum="1" Height="6" Margin="0,8" AutomationProperties.Name="Part occupée">
+                              <ProgressBar.Style><Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                <Style.Triggers><DataTrigger Binding="{Binding HasStatistics}" Value="False"><Setter Property="Visibility" Value="Collapsed"/></DataTrigger></Style.Triggers>
+                              </Style></ProgressBar.Style>
+                            </ProgressBar>
+                            <TextBlock Text="{Binding SpaceDescription}" FontSize="12" Foreground="{DynamicResource MutedBrush}"/>
+                          </StackPanel>
+                        </DockPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </ScrollViewer>
             </DockPanel>
           </Border>
         </Grid>
       </TabItem>
 
       <TabItem x:Name="CategoriesTab" Header="Catégories" Tag="Categories">
-        <Grid Margin="12">
-          <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
-          <StackPanel Margin="4,0,4,8">
-            <ComboBox x:Name="CategorySummary" SelectionChanged="CategorySummary_Changed" AutomationProperties.Name="Choisir une catégorie et voir son espace total"><ComboBox.ItemTemplate><DataTemplate><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding IconGlyph}" Foreground="{Binding IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0"/><TextBlock Text="{Binding Label}"/></StackPanel></DataTemplate></ComboBox.ItemTemplate></ComboBox>
-            <TextBlock x:Name="CategoryStatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="4"/>
-            <TextBlock Text="Les 500 plus gros fichiers de chaque catégorie sont conservés, indépendamment du classement global. Les filtres portent sur cette liste ; l’Explorateur permet de poursuivre l’examen." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,0"/>
+        <Grid>
+          <Grid x:Name="CategoryDetails" Visibility="Collapsed">
+            <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+            <DockPanel Margin="0,0,0,9">
+              <ComboBox x:Name="CategorySummary" Width="220" Margin="0,0,12,0" SelectionChanged="CategorySummary_Changed"
+                        AutomationProperties.Name="Choisir une catégorie et voir son espace total">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate>
+                    <DockPanel>
+                      <TextBlock Text="{Binding IconGlyph}" Style="{StaticResource Glyph}" Foreground="{Binding IconBrush}" Margin="0,0,8,0"/>
+                      <TextBlock Text="{Binding Label}" TextTrimming="CharacterEllipsis"/>
+                    </DockPanel>
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <TextBlock x:Name="CategoryStatusText" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" VerticalAlignment="Center"/>
+            </DockPanel>
+            <Border Grid.Row="1" Style="{StaticResource Surface}" Padding="4,5,4,7">
+              <DataGrid x:Name="CategoryFilesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single"
+                        MouseDoubleClick="RevealCategory_Click" AutomationProperties.Name="Plus gros fichiers de chaque catégorie">
+                <DataGrid.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate>
+                  <Button Click="CategoryHeader_Click" HorizontalAlignment="Left" Background="Transparent" BorderThickness="0" MinHeight="30" FontWeight="SemiBold">
+                    <StackPanel Orientation="Horizontal">
+                      <TextBlock Text="{Binding Items[0].IconGlyph}" Foreground="{Binding Items[0].IconBrush}" Style="{StaticResource Glyph}" Margin="0,0,8,0"/>
+                      <TextBlock Text="{Binding Name}"/>
+                    </StackPanel>
+                  </Button>
+                </DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></DataGrid.GroupStyle>
+                <DataGrid.Columns>
+                  <DataGridTemplateColumn Header="Nom" CellTemplate="{StaticResource FileName}" Width="260" MinWidth="180"/>
+                  <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Sur disque" Binding="{Binding DisplaySize}" Width="118" MinWidth="118"/>
+                  <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Emplacement" Binding="{Binding Path}" Width="*" MinWidth="180"/>
+                </DataGrid.Columns>
+              </DataGrid>
+            </Border>
+            <Button Grid.Row="2" Content="Afficher dans l’Explorateur" Click="RevealCategory_Click" HorizontalAlignment="Right" Margin="0,10,0,0"/>
+          </Grid>
+          <ScrollViewer x:Name="CategoryGallery" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,3,0">
+              <ItemsControl x:Name="CategoryCards" Tag="3" Margin="-6,-6,-6,0">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><UniformGrid Columns="{Binding Tag,RelativeSource={RelativeSource AncestorType=ItemsControl}}"/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Button Click="OverviewCategory_Click" Margin="6" Padding="15" HorizontalContentAlignment="Stretch" VerticalContentAlignment="Top"
+                            AutomationProperties.Name="{Binding Name}" ToolTip="Afficher les fichiers de cette catégorie">
+                      <StackPanel>
+                        <DockPanel Height="33">
+                          <Grid Margin="0,0,9,0" Width="30" Height="30">
+                            <Border CornerRadius="8" Background="{Binding Result.IconBrush}" Opacity="0.12"/>
+                            <TextBlock Style="{StaticResource Glyph}" Text="{Binding Result.IconGlyph}" Foreground="{Binding Result.IconBrush}" FontSize="16"/>
+                          </Grid>
+                          <TextBlock DockPanel.Dock="Right" Style="{StaticResource Glyph}" Text="&#xE76C;" Foreground="{DynamicResource MutedBrush}" FontSize="10" Margin="5,0,0,0"/>
+                          <TextBlock Text="{Binding Name}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap" TextTrimming="CharacterEllipsis"/>
+                        </DockPanel>
+                        <DockPanel Margin="0,8,0,0">
+                          <TextBlock DockPanel.Dock="Right" Text="{Binding Share}" Foreground="{DynamicResource MutedBrush}" FontSize="12" VerticalAlignment="Center"/>
+                          <TextBlock Text="{Binding DisplaySize}" FontSize="20" FontWeight="Bold"/>
+                        </DockPanel>
+                        <ProgressBar Value="{Binding Percent,Mode=OneWay}" Foreground="{Binding Result.IconBrush}" Maximum="100" Height="6" Margin="0,9" AutomationProperties.Name="{Binding Name}"/>
+                        <TextBlock Text="{Binding Details}" Foreground="{DynamicResource MutedBrush}" FontSize="12"/>
+                        <ItemsControl ItemsSource="{Binding Samples}" Margin="0,8,0,0" Height="56">
+                          <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                              <DockPanel Margin="0,0,0,3">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding DisplaySize}" FontSize="12" Foreground="{DynamicResource MutedBrush}" Margin="6,0,0,0"/>
+                                <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource MutedBrush}" ToolTip="{Binding Name}"/>
+                              </DockPanel>
+                            </DataTemplate>
+                          </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                      </StackPanel>
+                    </Button>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <Border x:Name="UnattributedCard" Margin="0,6,0,0" Style="{StaticResource Surface}" Padding="16">
+                <DockPanel>
+                  <TextBlock DockPanel.Dock="Right" Text="{Binding Text,ElementName=UnattributedSpace}" FontWeight="SemiBold" Margin="15,0,0,0" VerticalAlignment="Center"/>
+                  <TextBlock Text="La catégorie Autres regroupe uniquement les fichiers identifiés sans catégorie connue." TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+                </DockPanel>
+              </Border>
+            </StackPanel>
+          </ScrollViewer>
+          <StackPanel x:Name="CategoryEmpty" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="420" Visibility="Collapsed">
+            <TextBlock Text="&#xEB05;" Style="{StaticResource Glyph}" FontSize="39" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,14"/>
+            <TextBlock x:Name="CategoryEmptyTitle" FontSize="21" FontWeight="SemiBold" TextWrapping="Wrap" TextAlignment="Center"/>
+            <TextBlock x:Name="CategoryEmptyDetail" TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="0,6,0,12"/>
+            <Button x:Name="CategoryScan" Click="ScanButton_Click" Style="{StaticResource Primary}" HorizontalAlignment="Center" Content="Analyser le disque"/>
           </StackPanel>
-          <DataGrid Grid.Row="1" x:Name="CategoryFilesGrid" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Single" MouseDoubleClick="RevealCategory_Click">
-            <DataGrid.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><Button Click="CategoryHeader_Click" HorizontalAlignment="Left"><StackPanel Orientation="Horizontal"><TextBlock Text="{Binding Items[0].IconGlyph}" Foreground="{Binding Items[0].IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0"/><TextBlock Text="{Binding Name}"/></StackPanel></Button></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></DataGrid.GroupStyle>
-            <DataGrid.Columns>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Nom" Binding="{Binding Name}" Width="250" MinWidth="180"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Taille" Binding="{Binding DisplaySize}" Width="130" MinWidth="120"/>
-              <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Emplacement" Binding="{Binding Path}" Width="*" MinWidth="250"/>
-            </DataGrid.Columns>
-          </DataGrid>
-          <Button Grid.Row="2" Content="Afficher dans l’Explorateur" Click="RevealCategory_Click" HorizontalAlignment="Right"/>
         </Grid>
       </TabItem>
 
       <TabItem x:Name="CleanupTab" Header="Nettoyage conseillé" Tag="Cleanup">
-        <Grid x:Name="CleanupLayout" Margin="12">
+        <Grid x:Name="CleanupLayout">
           <Grid.RowDefinitions><RowDefinition/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+          <StackPanel x:Name="CleanupWelcome" Visibility="Collapsed" VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="490" Margin="14">
+            <TextBlock Text="&#xE945;" Style="{StaticResource Glyph}" FontSize="42" Foreground="{DynamicResource MutedBrush}"/>
+            <TextBlock Text="Nettoyage conseillé" TextAlignment="Center" FontSize="23" FontWeight="Bold" Margin="0,12,0,6"/>
+            <TextBlock Text="Repérez les fichiers temporaires et les doublons. Vous choisissez les éléments à examiner avant toute mise à la Corbeille."
+                       TextWrapping="Wrap" TextAlignment="Center" Foreground="{DynamicResource MutedBrush}" FontSize="14"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,14,0,0">
+              <Button Content="Calculer le nettoyage" Style="{StaticResource Primary}" Click="CalculateCleanup_Click"/>
+              <Button Content="Rechercher des doublons…" Click="AnalyzeDuplicates_Click"/>
+            </StackPanel>
+          </StackPanel>
           <ScrollViewer x:Name="CleanupScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-          <StackPanel Margin="0,0,8,10">
-            <DockPanel>
-              <Button x:Name="CalculateCleanupButton" DockPanel.Dock="Right" Content="Calculer le nettoyage" Click="CalculateCleanup_Click" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentTextBrush}"/>
+          <StackPanel Margin="0,0,4,10">
+            <DockPanel x:Name="CleanupStart">
+              <Button x:Name="CalculateCleanupButton" DockPanel.Dock="Right" Content="Calculer le nettoyage" Click="CalculateCleanup_Click" Style="{StaticResource Primary}"/>
               <TextBlock x:Name="CleanupIntro" Text="Découvrez ce qui remplit votre disque et ce que vous pouvez récupérer." TextWrapping="Wrap" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}" Margin="4"/>
             </DockPanel>
             <StackPanel x:Name="GuidedProgress" Margin="4,6,4,12" Visibility="Collapsed">
@@ -230,6 +648,7 @@
               </Button>
             </WrapPanel>
             <TextBlock x:Name="CleanupActionStatus" MaxHeight="52" TextWrapping="Wrap" Margin="4,6" ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"/>
+          <Border x:Name="CleanupCandidatesPanel" Style="{StaticResource Surface}" Padding="4">
           <DataGrid x:Name="CleanupGrid" Height="250" SelectionChanged="CleanupGrid_SelectionChanged" AutoGenerateColumns="False" IsReadOnly="True" SelectionMode="Extended">
             <DataGrid.GroupStyle><GroupStyle><GroupStyle.HeaderTemplate><DataTemplate><StackPanel Orientation="Horizontal" Margin="8,14,8,8"><TextBlock Text="{Binding Items[0].IconGlyph}" Foreground="{Binding Items[0].IconBrush}" FontFamily="Segoe MDL2 Assets" Margin="0,0,8,0"/><TextBlock Text="{Binding Name}" FontWeight="SemiBold"/></StackPanel></DataTemplate></GroupStyle.HeaderTemplate></GroupStyle></DataGrid.GroupStyle>
             <DataGrid.Columns>
@@ -239,14 +658,18 @@
               <DataGridTextColumn ElementStyle="{DynamicResource CellText}" Header="Chemin" Binding="{Binding Path}" Width="3*"/>
             </DataGrid.Columns>
           </DataGrid>
+          </Border>
             <TextBlock x:Name="CleanupDetails" MaxHeight="48" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="6"/>
           </StackPanel>
           </ScrollViewer>
-          <Border Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,5,0,0">
+          <Border x:Name="CleanupFooter" Grid.Row="1" BorderBrush="{DynamicResource BorderBrush}" BorderThickness="0,1,0,0" Padding="0,10,0,0">
             <DockPanel>
-              <Button x:Name="CleanButton" DockPanel.Dock="Right" Content="Vérifier la sélection…" Background="{DynamicResource AccentBrush}" Foreground="{DynamicResource AccentTextBrush}" Click="TrashCleanup_Click" IsEnabled="False"/>
+              <Button x:Name="CleanButton" DockPanel.Dock="Right" Content="Vérifier la sélection…" Style="{StaticResource Primary}" Click="TrashCleanup_Click" IsEnabled="False"/>
               <Button x:Name="ClearCleanupButton" DockPanel.Dock="Right" Content="Tout décocher" Click="ClearCleanup_Click"/>
-              <TextBlock x:Name="CleanupSelectionText" FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" Margin="4"/>
+              <StackPanel VerticalAlignment="Center">
+                <TextBlock x:Name="CleanupSelectionText" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                <TextBlock Text="Rien ne part à la Corbeille sans votre confirmation." FontSize="12" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Margin="0,2,0,0"/>
+              </StackPanel>
             </DockPanel>
           </Border>
         </Grid>
@@ -256,6 +679,5 @@
     </TabControl>
     </Grid>
 
-    <StackPanel Grid.Row="4" Margin="4,10,4,0"><TextBlock x:Name="PrivacyFooter" Text="Analyse locale · aucune télémétrie · liens et fichiers cloud exclus du nettoyage" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/><TextBlock x:Name="CompactStatus" Text="{Binding Text,ElementName=ScanStatusText}" Foreground="{DynamicResource MutedBrush}" TextTrimming="CharacterEllipsis" Visibility="Collapsed"/></StackPanel>
   </Grid>
 </Window>

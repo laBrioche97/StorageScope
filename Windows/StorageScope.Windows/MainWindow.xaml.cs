@@ -66,6 +66,7 @@ public partial class MainWindow : Window
             Motion.Swap(ExplorerSplit, ExplorerTransitionSnapshot, null, false, new(.5, .5));
         };
         SizeChanged += (_, _) => UpdateResponsiveColumns();
+        PreviewKeyDown += WorkspaceKeyDown;
     }
 
     private async void Window_Loaded(object sender, RoutedEventArgs e)
@@ -158,7 +159,7 @@ public partial class MainWindow : Window
         _categoryFiles.ReplaceAll(result.CategoryFiles.Values.SelectMany(items => items));
         PopulateCategorySummary(result);
         _cleanup.ReplaceAll(result.CleanupCandidates);
-        OverviewCategories.ItemsSource = result.Categories.OrderByDescending(category => category.Bytes);
+        PrepareCategoryCards(result);
         IdentifiedText.Text = SizeFormatter.Format(result.IdentifiedBytes);
         FilesText.Text = result.FilesScanned.ToString("N0");
         DirectoriesText.Text = result.DirectoriesScanned.ToString("N0");
@@ -178,7 +179,7 @@ public partial class MainWindow : Window
         _categoryFiles.Clear();
         PopulateCategorySummary(null);
         _cleanup.Clear();
-        OverviewCategories.ItemsSource = null;
+        PrepareCategoryCards(null);
         _explorer.Clear();
         _allExplorerItems.Clear();
         IdentifiedText.Text = FilesText.Text = DirectoriesText.Text = ErrorsText.Text = "—";
@@ -202,49 +203,39 @@ public partial class MainWindow : Window
     private void UpdateResponsiveColumns()
     {
         if (LargestFilesGrid is null) return;
-        ((Grid)Content).Margin = new Thickness(ActualHeight < 650 ? 12 : 18);
-        CheckUpdateButton.Visibility = HistoryButton.Visibility = Visibility.Collapsed;
-        UpdateNavigationLayout(); LayoutExplorer();
-        OptionsButton.Visibility = Visibility.Visible;
-        var graphicalExplorer = CurrentSection == Section.Explorer && _bubbleMode;
-        ApplicationTitle.Visibility = Visibility.Visible; WorkflowSteps.Visibility = Visibility.Collapsed;
-        VolumeTitle.Visibility = Visibility.Collapsed;
-        DrivePicker.Width = ActualWidth < 950 ? 200 : 260;
-        CancelButton.Visibility = _busy || _scanning ? Visibility.Visible : Visibility.Collapsed;
-        PrivacyFooter.Visibility = ActualHeight >= 620 ? Visibility.Visible : Visibility.Collapsed;
-        StatusPanel.Visibility = ActualHeight >= 760 && (!graphicalExplorer || _scanning) ? Visibility.Visible : Visibility.Collapsed;
-        CompactStatus.Visibility = ActualHeight < 760 && (_scanning || _busy) ? Visibility.Visible : Visibility.Collapsed;
+        UpdateNavigationLayout();
+        LayoutExplorer();
+        var compact = ActualWidth < 950;
+        var available = Math.Max(0, ActualWidth - NavigationColumn.Width.Value - 60);
+        var apps = CurrentSection == Section.Applications;
+        var choosing = CurrentSection == Section.Explorer && _choosingStorage;
+        UpdateCommandBar();
+        UpdateInventoryLayout();
+        SearchPanel.Width = Math.Clamp(available * .34, 196, 270);
+        ApplicationSourceFilter.Visibility = apps ? Visibility.Visible : Visibility.Collapsed;
+        FilterToggleButton.Visibility = apps ? Visibility.Collapsed : Visibility.Visible;
+        ExtraFilters.Visibility = _compactFiltersOpen && !apps ? Visibility.Visible : Visibility.Collapsed;
+        DisplayFilterPanel.Visibility = choosing ? Visibility.Collapsed : Visibility.Visible;
         CleanupLayout.Margin = new Thickness(0,0,0,4);
         CleanupGrid.Height = Math.Clamp(ActualHeight * .42, 170, 500);
-        BubbleLegend.Visibility = ActualHeight < 700 ? Visibility.Collapsed : Visibility.Visible;
-        DirectFilesButton.ToolTip = "Fichiers dans ce dossier — Voir la liste. Les espaces entre bulles ne représentent pas l’espace libre.";
-        if (ActualHeight < 700) DirectFilesButton.Content = "Voir les fichiers";
+        var explorer = CurrentSection == Section.Explorer;
+        ExplorerNavigationBar.Visibility = explorer && !choosing ? Visibility.Visible : Visibility.Collapsed;
+        RefreshExplorerButton.Visibility = explorer ? Visibility.Visible : Visibility.Collapsed;
+        DirectFilesButton.Visibility = explorer && !choosing && ExplorerShowsGraph ? Visibility.Visible : Visibility.Collapsed;
+        ExplorerCard.Visibility = choosing ? Visibility.Collapsed : Visibility.Visible;
         CleanupActionStatus.TextWrapping = ActualHeight < 650 ? TextWrapping.NoWrap : TextWrapping.Wrap;
         CleanupActionStatus.TextTrimming = TextTrimming.CharacterEllipsis;
-        SectionSummary.Visibility = ActualHeight >= 650 ? Visibility.Visible : Visibility.Collapsed;
-        SelectRecommendedButton.Content = ActualWidth < 950 ? "Choisir les temporaires" : "Sélectionner les temporaires reconnus";
+        SelectRecommendedButton.Content = compact ? "Choisir les temporaires" : "Sélectionner les temporaires reconnus";
         SelectRecommendedButton.ToolTip = "Sélectionner uniquement les temporaires reconnus admissibles";
-        ClearCleanupButton.Content = ActualWidth < 950 ? "Décocher" : "Tout décocher";
-        DuplicateButton.Content = ActualWidth < 950 ? "Doublons…" : "Rechercher des doublons…";
-        var compactExplorer = CurrentSection == Section.Explorer && ActualHeight < 700;
-        DisplayFilterPanel.Visibility = compactExplorer && !_compactFiltersOpen ? Visibility.Collapsed : Visibility.Visible;
-        ExplorerSearchBox.Visibility = compactExplorer && !_compactFiltersOpen ? Visibility.Visible : Visibility.Collapsed;
-        ExplorerCompactFiltersButton.Visibility = compactExplorer ? Visibility.Visible : Visibility.Collapsed;
-        ExplorerPathDisplay.Visibility = compactExplorer || ExplorerPathBox.IsKeyboardFocusWithin ? Visibility.Collapsed : Visibility.Visible;
-        if (compactExplorer) ExplorerPathBox.Visibility = Visibility.Collapsed;
-        ExplorerNavigationBar.ColumnDefinitions[2].Width = new GridLength(compactExplorer ? 80 : 0);
-        BubbleStatus.Visibility = compactExplorer ? Visibility.Collapsed : Visibility.Visible;
-        BubbleCanvas.ToolTip = BubbleStatus.Text;
+        ClearCleanupButton.Content = compact ? "Décocher" : "Tout décocher";
+        DuplicateButton.Content = compact ? "Doublons…" : "Rechercher des doublons…";
         void Show(DataGrid grid, int column, bool visible) { grid.Columns[column].Visibility = visible ? Visibility.Visible : Visibility.Collapsed; }
         Show(LargestFilesGrid, 3, ActualWidth >= 1000);
-        Show(ExplorerGrid, 4, !_bubbleMode && ActualWidth >= 1100);
-        Show(ExplorerGrid, 3, !_bubbleMode && ActualWidth >= 1000);
-        Show(ExplorerGrid, 2, !_bubbleMode && ActualWidth >= 850);
         Show(CleanupGrid, 3, ActualWidth >= 1000);
         Show(CleanupGrid, 4, ActualWidth >= 1250);
-        Show(ApplicationsGrid, 4, ActualWidth >= 1150);
-        Show(ApplicationsGrid, 3, ActualWidth >= 1000);
-        Show(ApplicationsGrid, 1, ActualWidth >= 850);
+        CategoryCards.Tag = Math.Clamp((int)(available + 8) / 222, 2, 5);
+        UpdateCategoryPresentation();
+        RefreshCleanupPresentation();
     }
 
     private void CancelButton_Click(object sender, RoutedEventArgs e)
@@ -266,20 +257,38 @@ public partial class MainWindow : Window
 
     private void UpdateVolumeHeader()
     {
-        if (DrivePicker.SelectedItem is not DriveChoice drive) return;
-        VolumeTitle.Text = $"Vue d’ensemble — {drive.VolumeLabel}";
         RefreshSpaceStatus();
+        RefreshSectionHeading();
     }
 
     private void RefreshSpaceStatus()
     {
-        if (DrivePicker.SelectedItem is not DriveChoice drive) return;
+        if (DrivePicker.SelectedItem is not DriveChoice drive)
+        {
+            SidebarDisk.Visibility = Visibility.Collapsed;
+            SpaceStatusText.Text = DiskUsageLabel.Text = "";
+            RefreshStorageSummary();
+            return;
+        }
+        SidebarDisk.Visibility = Visibility.Visible;
+        SidebarDriveName.Text = drive.VolumeLabel;
+        DiskUsage.Visibility = Visibility.Collapsed;
         try
         {
-            SpaceStatusText.Text = $"{SizeFormatter.Format(drive.AvailableBytes)} libres";
+            var free = drive.AvailableBytes;
+            SpaceStatusText.Text = $"{SizeFormatter.Format(free)} libres";
+            DiskUsageLabel.Text = SpaceStatusText.Text;
+            if (drive.Capacity is long total && total > 0)
+            {
+                DiskUsageLabel.Text += $" sur {SizeFormatter.Format(total)}";
+                DiskUsage.Value = Math.Clamp(1 - (double)free / total, 0, 1);
+                DiskUsage.SetResourceReference(ForegroundProperty, DiskUsage.Value > .90 ? "WarningGaugeBrush" : "GaugeBrush");
+                DiskUsage.Visibility = Visibility.Visible;
+            }
             SpaceStatusText.ToolTip = _recoverableBytes > 0 ? $"{SizeFormatter.Format(_recoverableBytes)} déplacés vers la Corbeille pendant cette session. L’espace dépend du vidage de la Corbeille." : "Espace libre mesuré sur le disque.";
         }
-        catch { SpaceStatusText.Text = "Espace disponible inconnu"; }
+        catch { DiskUsageLabel.Text = SpaceStatusText.Text = "Espace disponible inconnu"; }
+        RefreshStorageSummary();
     }
 
     private Task RefreshExplorerAfterScanAsync(string root)
@@ -333,6 +342,7 @@ public partial class MainWindow : Window
 
     private async void ExplorerPathBox_KeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape) { ExplorerGrid.Focus(); e.Handled = true; return; }
         if (e.Key != Key.Enter) return;
         try {
             if (DrivePicker.SelectedItem is not DriveChoice drive || !DeletionSafetyPolicy.IsWithin(ExplorerPathBox.Text, drive.Root)) { BubbleStatus.Text = "Choisissez le disque correspondant avant d’ouvrir ce dossier."; return; }
@@ -340,7 +350,6 @@ public partial class MainWindow : Window
         } catch (Exception error) { BubbleStatus.Text = "Chemin non valide : " + error.Message; }
     }
 
-    private void ExplorerSearchBox_TextChanged(object sender, TextChangedEventArgs e) { ApplyDisplayFilters(); RenderBubbles(); }
 
     private void OpenSelection_Click(object sender, RoutedEventArgs e)
     {
@@ -430,6 +439,7 @@ public partial class MainWindow : Window
     private void ApplicationSelection_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (UninstallButton is null) return;
+        UpdateInventoryLayout();
         UninstallButton.Content = ApplicationsGrid.SelectedItem is InstalledApplication { Provider: "Epic", ManifestPath: not null, UninstallCommand: null or "" }
             ? "Désinstaller avec Epic…" : "Vérifier la désinstallation…";
     }
@@ -492,7 +502,15 @@ public partial class MainWindow : Window
         _inventoryCancellation?.Cancel();
         var cancellation = new CancellationTokenSource(); _inventoryCancellation = cancellation;
         var generation = ++_inventoryGeneration;
-        var detected = await _products.DetectAsync(cancellation.Token);
+        RefreshSectionHeading();
+        IReadOnlyList<InstalledApplication> detected;
+        try { detected = await _products.DetectAsync(cancellation.Token); }
+        catch
+        {
+            if (ReferenceEquals(_inventoryCancellation, cancellation)) { _inventoryCancellation = null; RefreshSectionHeading(); }
+            cancellation.Dispose();
+            throw;
+        }
         if (_closing || generation != _inventoryGeneration) return;
         var prepared = await Task.Run(() => detected.Select(app => (App: app, Key: SessionIconCache.Key(app))).ToArray(), cancellation.Token);
         if (_closing || generation != _inventoryGeneration) return;
@@ -530,12 +548,17 @@ public partial class MainWindow : Window
                     var all = _allApplications.ToList(); var index = all.FindIndex(item => item.Name == original.Name && item.ProductId == original.ProductId && item.InstallLocation == original.InstallLocation);
                     if (index >= 0) { all[index] = value; _allApplications = all; }
                     var displayed = _applications.Select((item, i) => (item, i)).FirstOrDefault(pair => pair.item.Name == original.Name && pair.item.ProductId == original.ProductId && pair.item.InstallLocation == original.InstallLocation);
-                    if (displayed.item is not null) _applications[displayed.i] = value;
+                    if (displayed.item is not null)
+                    {
+                        var selected = ReferenceEquals(ApplicationsGrid.SelectedItem, displayed.item);
+                        _applications[displayed.i] = value;
+                        if (selected && ApplicationsGrid.Items.Contains(value)) ApplicationsGrid.SelectedItem = value;
+                    }
                 }
             }));
         }
         catch (OperationCanceledException) { }
-        finally { if (ReferenceEquals(_inventoryCancellation, cancellation)) _inventoryCancellation = null; cancellation.Dispose(); }
+        finally { if (ReferenceEquals(_inventoryCancellation, cancellation)) { _inventoryCancellation = null; RefreshSectionHeading(); } cancellation.Dispose(); }
     }
     private void ApplyApplicationFilter()
     {
@@ -544,6 +567,7 @@ public partial class MainWindow : Window
             var measured = application.InstallLocation is string location && _result is not null && _result.DirectorySizes.TryGetValue(location.TrimEnd('\\'), out var bytes) ? (long?)bytes : null;
             return measured is long size ? application with { EstimatedBytes = size, SizeStatus = "Mesurée pendant l’analyse" } : application;
         }));
+        RefreshSectionHeading();
     }
     private void SelectRecommended_Click(object sender, RoutedEventArgs e)
     {
@@ -630,13 +654,13 @@ public partial class MainWindow : Window
             _availableUpdate = await _updates.CheckAsync(manual, CancellationToken.None);
             if (_availableUpdate is not null)
             {
-                UpdateText.Text = $"StorageScope {_availableUpdate.Version} est disponible.\n{_availableUpdate.Notes}" + (string.IsNullOrWhiteSpace(UpdateService.ExpectedPublisher) && string.IsNullOrWhiteSpace(_availableUpdate.AuthenticodePublisher) ? "\nPaquet vérifié par la clé de mise à jour StorageScope ; sans signature Authenticode Windows. Windows peut demander une confirmation." : "");
+                UpdateText.Text = $"StorageScope {_availableUpdate.Version} est disponible.\n{_availableUpdate.Notes}" + (string.IsNullOrWhiteSpace(UpdateService.ExpectedPublisher) && string.IsNullOrWhiteSpace(_availableUpdate.AuthenticodePublisher) ? "\nPaquet vérifié par la clé de mise à jour StorageScope, sans signature Authenticode Windows. Windows peut demander une confirmation." : "");
                 InstallUpdateButton.Content = "Mettre à jour et redémarrer";
                 UpdateBanner.Visibility = Visibility.Visible;
             }
             else if (_updates.ManualDownloadUrl is not null)
             {
-                UpdateText.Text = _updates.Status; InstallUpdateButton.Content = "Ouvrir la release officielle"; UpdateBanner.Visibility = Visibility.Visible;
+                UpdateText.Text = _updates.Status; InstallUpdateButton.Content = "Voir la version officielle"; UpdateBanner.Visibility = Visibility.Visible;
             }
             else if (manual) MessageBox.Show(_updates.Status, "Mises à jour");
             CheckUpdateButton.ToolTip = _updates.Status;
@@ -684,7 +708,11 @@ public partial class MainWindow : Window
             : _updateError ?? (_availableUpdate is not null ? $"Mettre à jour vers {_availableUpdate.Version} et redémarrer"
                 + (_updates.UsingCachedOffer ? " · offre de la dernière vérification, connexion requise" : "") : _updates.Status);
         if (_availableUpdate is not null && (_busy || _scanning) && !_installingUpdate) text += " · Disponible après l’analyse ou l’opération en cours.";
-        UpdateStatusButton.Content = _installingUpdate || _checkingUpdate ? "↻" : _availableUpdate is not null ? $"⬆ Mise à jour {_availableUpdate.Version}" : _updates.IsOffline || _updateError is not null ? "☁" : "✓";
+        var offer = _availableUpdate is not null && !_checkingUpdate && !_installingUpdate;
+        UpdateStatusButton.FontFamily = offer ? FontFamily : new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+        UpdateStatusButton.Content = offer ? $"Mise à jour {_availableUpdate!.Version}"
+            : _installingUpdate || _checkingUpdate ? "\uE72C" : _updates.IsOffline || _updateError is not null ? "\uE753" : "\uE73E";
+        UpdateCommandBar();
         UpdateStatusButton.ToolTip = text;
         UpdateAvailabilityText.Text = text;
         System.Windows.Automation.AutomationProperties.SetName(UpdateStatusButton, text);

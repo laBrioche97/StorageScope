@@ -34,6 +34,7 @@ enum SidebarSection: String, CaseIterable, Identifiable {
 
 enum SizeFilter: Int64, CaseIterable, Identifiable {
     case all = 0
+    case mb10 = 10_485_760
     case mb100 = 104_857_600
     case mb500 = 524_288_000
     case gb1 = 1_073_741_824
@@ -41,7 +42,15 @@ enum SizeFilter: Int64, CaseIterable, Identifiable {
     case gb10 = 10_737_418_240
     var id: Int64 { rawValue }
     var label: String {
-        switch self { case .all: "Tout"; case .mb100: "100 Mo"; case .mb500: "500 Mo"; case .gb1: "1 Go"; case .gb5: "5 Go"; case .gb10: "10 Go" }
+        switch self {
+        case .all: "Tout"
+        case .mb10: "10 Mo"
+        case .mb100: "100 Mo"
+        case .mb500: "500 Mo"
+        case .gb1: "1 Go"
+        case .gb5: "5 Go"
+        case .gb10: "10 Go"
+        }
     }
 }
 

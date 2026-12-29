@@ -84,7 +84,7 @@ struct EnhancedCleanupView: View {
                     GuidedCleanupPanel()
                     if let report { recognizedItems(report) }
                     DuplicateAnalysisPanel()
-                }.padding(.trailing, 3).padding(.bottom, 14)
+                }.groupBoxStyle(WorkspaceGroupStyle()).padding(.trailing, 3).padding(.bottom, 14)
             }
         }.padding(.horizontal, 22).padding(.top, 21)
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -98,10 +98,10 @@ struct EnhancedCleanupView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
-                Button("Vérifier et supprimer…") { guided.review(adding: recognized) }
+                Button("Vérifier la sélection…") { guided.review(adding: recognized) }
                     .buttonStyle(WorkspaceButton(prominent: true)).disabled(selection.isEmpty || model.operationsAreBusy)
             }.padding(.horizontal, 22).padding(.vertical, 14)
-                .background(AppTheme.canvas(scheme)).overlay(alignment: .top) { Divider() }
+                .background(AppTheme.canvas(scheme)).overlay(alignment: .top) { Rectangle().fill(AppTheme.line(scheme)).frame(height: 1) }
         }
     }
 
