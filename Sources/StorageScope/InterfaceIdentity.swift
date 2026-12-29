@@ -102,7 +102,7 @@ struct CategoryOverview: View {
                     }
                 }.accessibilityHidden(true)
                 VStack(spacing: 1) {
-                    Text(ByteCountFormatter.storage.string(fromByteCount: report.identifiedAllocatedBytes))
+                    Text(StorageAmount.label(report.identifiedAllocatedBytes))
                         .font(.system(size: 12, weight: .semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                     Text(report.isComplete ? "identifiés" : "partiels").font(.caption2).foregroundStyle(.secondary)
                 }.frame(width: 64)
@@ -114,7 +114,7 @@ struct CategoryOverview: View {
                             Circle().fill(summary.category.tint).frame(width: 9, height: 9)
                             Text(summary.category.rawValue).lineLimit(1)
                             Spacer(minLength: 0)
-                            Text(ByteCountFormatter.storage.string(fromByteCount: summary.allocatedBytes))
+                            Text(StorageAmount.label(summary.allocatedBytes))
                                 .fontWeight(.semibold).monospacedDigit()
                         }.font(.system(size: 12)).padding(.horizontal, 6).frame(height: 27)
                             .contentShape(Rectangle())

@@ -143,9 +143,9 @@ struct StorageExplorerView: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 2) {
-                        Text(ByteCountFormatter.storage.string(fromByteCount: context.totalAllocatedBytes))
+                        Text(StorageAmount.label(context.totalAllocatedBytes))
                             .font(.headline).monospacedDigit()
-                        Text("total classé · \(ByteCountFormatter.storage.string(fromByteCount: context.knownAllocatedBytes)) affichés")
+                        Text("total classé · \(StorageAmount.label(context.knownAllocatedBytes)) affichés")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 }
@@ -158,7 +158,7 @@ struct StorageExplorerView: View {
 
     private var explorerSummary: String {
         let items = model.explorerVisibleItems
-        let size = ByteCountFormatter.storage.string(fromByteCount: items.reduce(0) { $0 + $1.allocatedSize })
+        let size = StorageAmount.label(items.reduce(0) { $0 + $1.allocatedSize })
         let count = items.count == 1 ? "1 élément" : "\(items.count.formatted()) éléments"
         return count + " · " + size + (model.isScanning ? " · Analyse en cours" : "")
     }
@@ -211,7 +211,7 @@ struct StorageExplorerView: View {
     @ViewBuilder private var explorerSelectionBar: some View {
         if !model.selectedItems.isEmpty {
             HStack {
-                Text("\(model.selectedItems.count) sélectionné(s) · \(ByteCountFormatter.storage.string(fromByteCount: model.selectedBytes))")
+                Text("\(model.selectedItems.count) sélectionné(s) · \(StorageAmount.label(model.selectedBytes))")
                 Spacer()
                 Button("Finder") { if let first = model.selectedItems.first { model.reveal(first) } }
                 Button("Mettre à la Corbeille", role: .destructive) { model.requestTrashSelection() }
@@ -369,7 +369,7 @@ private struct ExplorerTreemapTile: View {
                         if selected { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint) }
                     }
                     if width >= 92, height >= 60 {
-                        Text(item.allocatedSize > 0 ? ByteCountFormatter.storage.string(fromByteCount: item.allocatedSize) : "Analyse en cours")
+                        Text(item.allocatedSize > 0 ? StorageAmount.label(item.allocatedSize) : "Analyse en cours")
                             .font(minimumDimension > 115 ? .title3.bold() : .caption.bold())
                             .monospacedDigit()
                             .lineLimit(1)
@@ -395,9 +395,9 @@ private struct ExplorerTreemapTile: View {
                 model.selectedIDs = [item.id]
             }
         }
-        .help("\(item.name) — \(item.allocatedSize > 0 ? ByteCountFormatter.storage.string(fromByteCount: item.allocatedSize) : "taille en cours")")
+        .help("\(item.name) — \(item.allocatedSize > 0 ? StorageAmount.label(item.allocatedSize) : "taille en cours")")
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(item.name), \(ByteCountFormatter.storage.string(fromByteCount: item.allocatedSize))")
+        .accessibilityLabel("\(item.name), \(StorageAmount.label(item.allocatedSize))")
         .contextMenu {
             if item.isDirectory && !item.isPackage { Button("Explorer") { model.activate(item) } }
             if item.isPackage { Button("Afficher le contenu du paquet") { model.showPackageContents(item) } }
@@ -470,7 +470,7 @@ private struct ExplorerSmallItemsTile: View {
                         .font(minimumDimension > 95 ? .headline : .caption.bold())
                         .lineLimit(2)
                     if width > 105, height > 66 {
-                        Text(ByteCountFormatter.storage.string(fromByteCount: bytes))
+                        Text(StorageAmount.label(bytes))
                             .font(.caption.bold())
                             .monospacedDigit()
                     }

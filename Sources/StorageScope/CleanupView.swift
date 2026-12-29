@@ -6,6 +6,7 @@ struct EnhancedCleanupView: View {
     @EnvironmentObject private var model: AppModel
     @EnvironmentObject private var guided: GuidedCleanupModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         Group {
@@ -100,6 +101,7 @@ struct EnhancedCleanupView: View {
                 Button("Vérifier et supprimer…") { guided.review(adding: recognized) }
                     .buttonStyle(WorkspaceButton(prominent: true)).disabled(selection.isEmpty || model.operationsAreBusy)
             }.padding(.horizontal, 22).padding(.vertical, 14)
+                .background(AppTheme.canvas(scheme)).overlay(alignment: .top) { Divider() }
         }
     }
 
@@ -149,7 +151,7 @@ private struct EnhancedCleanupSuggestionCard: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing) {
-                        Text("jusqu’à " + ByteCountFormatter.storage.string(fromByteCount: suggestion.potentialBytes)).font(.headline).monospacedDigit()
+                        Text("jusqu’à " + StorageAmount.label(suggestion.potentialBytes)).font(.headline).monospacedDigit()
                         Text("\(suggestion.itemCount.formatted()) élément(s)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -171,7 +173,7 @@ private struct EnhancedCleanupSuggestionCard: View {
                                 Text(item.url.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             }
                             Spacer()
-                            Text(ByteCountFormatter.storage.string(fromByteCount: item.allocatedSize)).monospacedDigit()
+                            Text(StorageAmount.label(item.allocatedSize)).monospacedDigit()
                             Button("Finder") { model.reveal(item) }
                             if item.isDirectory { Button("Explorer") { model.examineCleanupItem(item) } }
                             if suggestion.action == .reviewAndTrash {
@@ -256,7 +258,7 @@ struct DuplicateResultsInlineView: View {
                 HStack {
                     VStack(alignment: .leading) {
                         Text("\(report.groups.count.formatted()) groupe(s) confirmé(s)").font(.headline)
-                        Text("Jusqu’à \(ByteCountFormatter.storage.string(fromByteCount: report.reclaimableBytesUpperBound)) après sélection")
+                        Text("Jusqu’à \(StorageAmount.label(report.reclaimableBytesUpperBound)) après sélection")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
@@ -285,16 +287,16 @@ struct DuplicateResultsInlineView: View {
                                     Text(file.url.path).font(.caption2).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                                 }
                                 Spacer()
-                                Text(ByteCountFormatter.storage.string(fromByteCount: file.allocatedSize)).monospacedDigit()
+                                Text(StorageAmount.label(file.allocatedSize)).monospacedDigit()
                                 Button("Finder") { NSWorkspace.shared.activateFileViewerSelecting([file.url]) }
                             }
                             .padding(.vertical, 2)
                         }
                     } label: {
                         HStack {
-                            Text("\(group.files.count) copies de \(ByteCountFormatter.storage.string(fromByteCount: group.logicalSizePerFile))")
+                            Text("\(group.files.count) copies de \(StorageAmount.label(group.logicalSizePerFile))")
                             Spacer()
-                            Text("jusqu’à " + ByteCountFormatter.storage.string(fromByteCount: group.reclaimableBytesUpperBound)).foregroundStyle(.secondary)
+                            Text("jusqu’à " + StorageAmount.label(group.reclaimableBytesUpperBound)).foregroundStyle(.secondary)
                         }
                     }
                 }

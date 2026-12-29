@@ -73,7 +73,7 @@ struct EmptyTrashView: View {
                             HStack {
                                 Label(item.url.lastPathComponent, systemImage: item.isDirectory ? "folder" : "doc").lineLimit(1)
                                 Spacer()
-                                Text(item.sizeIsComplete ? ByteCountFormatter.storage.string(fromByteCount: item.allocatedBytesUpperBound) : "Taille partielle ou indisponible").foregroundStyle(.secondary)
+                                Text(item.sizeIsComplete ? StorageAmount.label(item.allocatedBytesUpperBound) : "Taille partielle ou indisponible").foregroundStyle(.secondary)
                                 Button { NSWorkspace.shared.activateFileViewerSelecting([item.url]) } label: { Image(systemName: "magnifyingglass") }
                                     .help("Afficher dans le Finder").accessibilityLabel("Afficher \(item.url.lastPathComponent) dans le Finder")
                             }.frame(height: 34).help(item.url.path)
@@ -125,7 +125,7 @@ struct EmptyTrashView: View {
                     metric("Échecs", value: failed.formatted())
                     metric("Gain mesuré", value: result.measuredAvailableBytesGain.map(ByteCountFormatter.storage.string(fromByteCount:)) ?? "Actualisation en cours")
                 }
-                Text("\(result.inventoryWasPartial ? "Taille des éléments mesurés supprimés" : "Borne haute supprimée") : \(ByteCountFormatter.storage.string(fromByteCount: result.deletedBytesUpperBound)). Le gain mesuré du volume reste la valeur de référence.")
+                Text("\(result.inventoryWasPartial ? "Taille des éléments mesurés supprimés" : "Borne haute supprimée") : \(StorageAmount.label(result.deletedBytesUpperBound)). Le gain mesuré du volume reste la valeur de référence.")
                     .foregroundStyle(.secondary)
                 if result.inventoryWasPartial { Text("L’inventaire était partiel. Les zones inaccessibles restent à vérifier dans le Finder.").foregroundStyle(.orange) }
                 if failed > 0 {
@@ -156,6 +156,6 @@ struct EmptyTrashView: View {
     }
     private func sizeDescription(_ inventory: TrashInventory?) -> String {
         guard let inventory, inventory.hasMeasuredSize else { return "Taille indisponible" }
-        return (inventory.isPartial ? "Au moins " : "") + ByteCountFormatter.storage.string(fromByteCount: inventory.totalAllocatedBytesUpperBound)
+        return (inventory.isPartial ? "Au moins " : "") + StorageAmount.label(inventory.totalAllocatedBytesUpperBound)
     }
 }

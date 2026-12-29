@@ -42,7 +42,6 @@ struct WorkspaceButton: ButtonStyle {
 }
 
 struct WorkspaceHeading: View {
-    @EnvironmentObject private var model: AppModel
     let title: String
     var subtitle: String = ""
     var search: String? = nil
@@ -100,16 +99,11 @@ struct WorkspaceMenu<Content: View>: View {
 
     var body: some View {
         Menu(content: content) {
-            HStack(spacing: 7) {
-                Image(systemName: icon).foregroundStyle(active ? AppTheme.emphasis(scheme) : Color.secondary)
-                Text(title).lineLimit(1)
-                Image(systemName: "chevron.down").font(.system(size: 9, weight: .semibold)).foregroundStyle(.secondary)
-            }
-            .font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 10).frame(height: 32).contentShape(Rectangle())
+            Label(title, systemImage: icon)
+                .labelStyle(.titleAndIcon)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize(horizontal: true, vertical: false)
-        .workspaceSurface(8)
+        .menuStyle(.button).buttonStyle(WorkspaceButton(compact: true)).menuIndicator(.visible)
+        .fixedSize(horizontal: true, vertical: false)
         .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(active ? AppTheme.emphasis(scheme) : .clear)
             .allowsHitTesting(false))
     }
@@ -134,7 +128,6 @@ struct CapacityBar: View {
 }
 
 struct SidebarDisk: View {
-    @EnvironmentObject private var model: AppModel
     let volume: StorageVolume
 
     var body: some View {
@@ -145,7 +138,7 @@ struct SidebarDisk: View {
             }
             if volume.statisticsAvailable && volume.capacity > 0 {
                 CapacityBar(ratio: Double(volume.used) / Double(volume.capacity))
-                Text("\(ByteCountFormatter.storage.string(fromByteCount: volume.available)) libres sur \(ByteCountFormatter.storage.string(fromByteCount: volume.capacity))")
+                Text("\(StorageAmount.label(volume.available)) libres sur \(StorageAmount.label(volume.capacity))")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             } else {
                 Text("Espace libre indisponible").font(.caption).foregroundStyle(.secondary)

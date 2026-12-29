@@ -87,7 +87,7 @@ private struct FolderBubbleDrawing: View {
                     let limit = max(4, Int(rect.width * 0.72 / (size * 0.62)))
                     let shortName = node.name.count > limit ? String(node.name.prefix(limit - 1)) + "…" : node.name
                     let name = Text(shortName).font(.system(size: size, weight: .semibold)).foregroundColor(.white)
-                    let amount = Text(ByteCountFormatter.storage.string(fromByteCount: node.bytes))
+                    let amount = Text(StorageAmount.label(node.bytes))
                         .font(.system(size: max(10, size - 1))).foregroundColor(.white)
                     context.draw(context.resolve(name), at: CGPoint(x: rect.midX, y: rect.midY - size * 0.65))
                     context.draw(context.resolve(amount), at: CGPoint(x: rect.midX, y: rect.midY + size * 0.7))

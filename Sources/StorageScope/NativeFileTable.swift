@@ -20,18 +20,21 @@ struct NativeFileTable: NSViewRepresentable {
         scroll.hasVerticalScroller = true; scroll.hasHorizontalScroller = true
         scroll.autohidesScrollers = true; scroll.borderType = .noBorder
         let table = FileRowsTable()
-        table.rowHeight = max(28, NSFont.preferredFont(forTextStyle: .body).pointSize + 12)
+        table.style = .plain; table.backgroundColor = .clear; scroll.drawsBackground = false
+        table.rowHeight = max(33, NSFont.preferredFont(forTextStyle: .body).pointSize + 12)
         table.usesAutomaticRowHeights = false
         table.intercellSpacing = NSSize(width: 8, height: 2)
         table.allowsMultipleSelection = true; table.allowsEmptySelection = true
-        table.usesAlternatingRowBackgroundColors = true
+        table.usesAlternatingRowBackgroundColors = false
         table.columnAutoresizingStyle = .firstColumnOnlyAutoresizingStyle
         let columns: [(String, String, CGFloat)] = mode == .explorer
             ? [("name", "Nom", 290), ("allocated", "Sur disque", 120), ("category", "Catégorie", 150), ("date", "Modification", 110)]
             : [("name", "Nom", 240), ("allocated", "Sur disque", 110), ("logical", "Logique", 100), ("category", "Type", 150), ("path", "Emplacement", 260), ("date", "Modification", 110)]
-        for (id, title, width) in columns {
+        let split = mode == .explorer && model.explorerShowsGraph
+        let visible = split ? [("name", "Nom", CGFloat(160)), ("allocated", "Sur disque", CGFloat(100))] : columns
+        for (id, title, width) in visible {
             let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier(id))
-            column.title = title; column.width = width; column.minWidth = id == "name" ? 160 : width
+            column.title = title; column.width = width; column.minWidth = id == "name" ? (split ? 106 : 160) : width
             column.resizingMask = id == "name" ? [.autoresizingMask, .userResizingMask] : .userResizingMask
             column.isEditable = false; table.addTableColumn(column)
         }
@@ -131,8 +134,8 @@ struct NativeFileTable: NSViewRepresentable {
             let text: String
             switch id {
             case "name": text = item.name
-            case "allocated": text = item.hasKnownSize ? ByteCountFormatter.storage.string(fromByteCount: item.allocatedSize) : "Taille inconnue"
-            case "logical": text = item.hasKnownSize ? ByteCountFormatter.storage.string(fromByteCount: item.logicalSize) : "Taille inconnue"
+            case "allocated": text = item.hasKnownSize ? StorageAmount.label(item.allocatedSize) : "Taille inconnue"
+            case "logical": text = item.hasKnownSize ? StorageAmount.label(item.logicalSize) : "Taille inconnue"
             case "category": text = item.category.rawValue
             case "date": text = item.modificationDate?.formatted(date: .numeric, time: .omitted) ?? "—"
             default: text = item.parentPath
@@ -143,6 +146,7 @@ struct NativeFileTable: NSViewRepresentable {
             if id == "name" || id == "category" {
                 let symbol = id == "name" && item.isDirectory ? (item.isPackage ? "shippingbox.fill" : "folder.fill") : item.category.symbol
                 cell.imageView?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: item.category.rawValue)
+                cell.imageView?.contentTintColor = item.isDirectory ? .systemBlue : NSColor(item.category.tint)
             } else { cell.imageView?.image = nil }
             cell.setAccessibilityLabel(text)
             return cell

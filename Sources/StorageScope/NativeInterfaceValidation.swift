@@ -167,7 +167,16 @@ enum NativeInterfaceValidation {
                 allocatedBytesUpperBound: 0)
         }
         model.inventory.applications = applications; model.inventory.applicationsLargest = applications
+        let symbols = ["paintpalette", "music.note", "map", "note.text", "photo", "calendar", "doc.text.magnifyingglass"]
         for (index, app) in applications.enumerated() {
+            if index < symbols.count {
+                let badge = NSImage(systemSymbolName: symbols[index], accessibilityDescription: app.displayName)
+                model.inventory.applicationIcons[app.id] = badge?.withSymbolConfiguration(
+                    NSImage.SymbolConfiguration(pointSize: 44, weight: .medium)
+                        .applying(.init(paletteColors: [NSColor(summaries[index].category.tint)])))
+            } else {
+                model.inventory.applicationIcons[app.id] = BriocheBrand.image
+            }
             model.inventory.sizes[app.id] = InstallationSize(bytes: Int64(8 - index) * unit, state: index == 2 ? .partial : .measured)
         }
         for (section, file) in [(SidebarSection.applications, "apps"), (.overview, "overview"), (.categories, "categories"), (.explorer, "drives")] {

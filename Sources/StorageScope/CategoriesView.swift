@@ -55,7 +55,7 @@ struct EnhancedCategoriesView: View {
 
     private func categorySummary(_ report: CategoryReport) -> String {
         let status = model.isScanning ? "Analyse en cours" : report.isComplete ? "Analyse complète" : "Analyse partielle"
-        return "\(ByteCountFormatter.storage.string(fromByteCount: report.identifiedAllocatedBytes)) identifiés · " + status
+        return "\(StorageAmount.label(report.identifiedAllocatedBytes)) identifiés · " + status
     }
 
     private func unidentifiedCard(volume: StorageVolume, identified: Int64) -> some View {
@@ -67,7 +67,7 @@ struct EnhancedCategoriesView: View {
                 Text("La catégorie Autres regroupe uniquement les fichiers identifiés sans catégorie connue.").font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text(ByteCountFormatter.storage.string(fromByteCount: difference)).font(.title3.bold()).monospacedDigit()
+            Text(StorageAmount.label(difference)).font(.title3.bold()).monospacedDigit()
         }
         .padding(16)
         .background(.quaternary.opacity(0.55), in: RoundedRectangle(cornerRadius: 14))
@@ -92,7 +92,7 @@ struct CategoryCard: View {
                     Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
                 }
                 HStack(alignment: .firstTextBaseline) {
-                    Text(ByteCountFormatter.storage.string(fromByteCount: summary.allocatedBytes))
+                    Text(StorageAmount.label(summary.allocatedBytes))
                         .font(.system(size: 20, weight: .bold)).monospacedDigit()
                     Spacer()
                     Text(fraction.formatted(.percent.precision(.fractionLength(fraction < 0.01 ? 1 : 0))))
@@ -106,7 +106,7 @@ struct CategoryCard: View {
                         HStack(spacing: 6) {
                             Text(contributor.name).lineLimit(1).truncationMode(.middle)
                             Spacer(minLength: 0)
-                            Text(ByteCountFormatter.storage.string(fromByteCount: contributor.allocatedSize))
+                            Text(StorageAmount.label(contributor.allocatedSize))
                                 .monospacedDigit().layoutPriority(1)
                         }.font(.system(size: 11.5)).foregroundStyle(.secondary)
                     }

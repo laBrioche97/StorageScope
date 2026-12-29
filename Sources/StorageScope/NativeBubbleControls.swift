@@ -21,8 +21,8 @@ struct NativeBubbleControls: NSViewRepresentable {
             if button.superview == nil { controls[node.id] = button; addSubview(button) }
             button.model = model; button.node = node; button.isEnabled = enabled
             button.setAccessibilityLabel(node.name)
-            button.setAccessibilityValue(ByteCountFormatter.storage.string(fromByteCount: node.bytes))
-            button.toolTip = node.name + "\n" + node.path + "\n" + ByteCountFormatter.storage.string(fromByteCount: node.bytes) + (node.parentBytes > 0 ? String(format: " · %.1f %% du dossier parent", Double(node.bytes) * 100 / Double(node.parentBytes)) : "")
+            button.setAccessibilityValue(StorageAmount.label(node.bytes))
+            button.toolTip = node.name + "\n" + node.path + "\n" + StorageAmount.label(node.bytes) + (node.parentBytes > 0 ? String(format: " · %.1f %% du dossier parent", Double(node.bytes) * 100 / Double(node.parentBytes)) : "")
         }
         needsLayout = true
     }

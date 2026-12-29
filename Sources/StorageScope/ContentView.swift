@@ -108,17 +108,12 @@ struct ContentView: View {
                 ForEach(model.volumes) { Text($0.name).tag($0.id) }
             }.pickerStyle(.inline)
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "internaldrive").foregroundStyle(.secondary)
-                Text(model.selectedVolume?.name ?? "Choisir un disque").lineLimit(1).truncationMode(.middle)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.down").font(.system(size: 10)).foregroundStyle(.secondary)
-            }.font(.system(size: 13, weight: .medium)).padding(.horizontal, 11)
-                .frame(height: 34).contentShape(Rectangle())
+            Label(model.selectedVolume?.name ?? "Choisir un disque", systemImage: "internaldrive")
+                .labelStyle(.titleAndIcon).lineLimit(1).truncationMode(.middle)
         }
-        .menuStyle(.borderlessButton).menuIndicator(.hidden)
-        .frame(minWidth: 100, idealWidth: 170, maxWidth: compactWindow ? 160 : 210)
-        .workspaceSurface(8).disabled(model.operationsAreBusy && !model.isScanning)
+        .menuStyle(.button).buttonStyle(WorkspaceButton()).menuIndicator(.visible)
+        .frame(maxWidth: compactWindow ? 160 : 210, alignment: .trailing)
+        .disabled(model.operationsAreBusy && !model.isScanning)
         .help(model.selectedVolume?.url.path ?? "Choisir un disque")
     }
 
@@ -290,7 +285,7 @@ private struct ExplorerStorageChooser: View {
                                     }
                                     if volume.statisticsAvailable && volume.capacity > 0 {
                                         CapacityBar(ratio: Double(volume.used) / Double(volume.capacity))
-                                        Text("\(ByteCountFormatter.storage.string(fromByteCount: volume.available)) libres sur \(ByteCountFormatter.storage.string(fromByteCount: volume.capacity))")
+                                        Text("\(StorageAmount.label(volume.available)) libres sur \(StorageAmount.label(volume.capacity))")
                                             .font(.system(size: 12)).foregroundStyle(.secondary)
                                     } else {
                                         Text("Capacité et espace libre indisponibles").foregroundStyle(.secondary)
@@ -367,7 +362,7 @@ private struct StorageResultsView: View {
     private var volumeSummary: String {
         guard let volume = model.selectedVolume else { return "Choisissez un disque" }
         guard volume.statisticsAvailable else { return volume.name }
-        return "\(volume.name) · \(ByteCountFormatter.storage.string(fromByteCount: volume.available)) libres sur \(ByteCountFormatter.storage.string(fromByteCount: volume.capacity))"
+        return "\(volume.name) · \(StorageAmount.label(volume.available)) libres sur \(StorageAmount.label(volume.capacity))"
     }
 
     @ViewBuilder private func breadcrumb(snapshot: ScanSnapshot) -> some View {
@@ -400,7 +395,7 @@ private struct StorageResultsView: View {
     @ViewBuilder private var selectionBar: some View {
         if !model.selectedItems.isEmpty {
             HStack {
-                Text("\(model.selectedItems.count) élément(s) sélectionné(s) · \(ByteCountFormatter.storage.string(fromByteCount: model.selectedBytes))")
+                Text("\(model.selectedItems.count) élément(s) sélectionné(s) · \(StorageAmount.label(model.selectedBytes))")
                 Spacer()
                 Button("Mettre à la corbeille", role: .destructive) { model.requestTrashSelection() }
                     .disabled(model.selectedItems.contains { !$0.canRequestTrash })
@@ -421,7 +416,7 @@ private struct VolumeCard: View {
                 Label(volume.name, systemImage: "internaldrive").font(.system(size: 15, weight: .semibold))
                 Spacer()
                 if volume.statisticsAvailable {
-                    Text("\(ByteCountFormatter.storage.string(fromByteCount: volume.used)) utilisés sur \(ByteCountFormatter.storage.string(fromByteCount: volume.capacity))")
+                    Text("\(StorageAmount.label(volume.used)) utilisés sur \(StorageAmount.label(volume.capacity))")
                         .foregroundStyle(.secondary).monospacedDigit()
                 }
             }
@@ -430,14 +425,14 @@ private struct VolumeCard: View {
             }
             HStack {
                 if let identified, volume.statisticsAvailable {
-                    Text("Système et espace non attribué · \(ByteCountFormatter.storage.string(fromByteCount: max(0, volume.used - identified)))")
+                    Text("Système et espace non attribué · \(StorageAmount.label(max(0, volume.used - identified)))")
                         .help("Comprend les snapshots et les zones inaccessibles")
                 } else {
-                    Text(volume.statisticsAvailable ? "\(ByteCountFormatter.storage.string(fromByteCount: volume.available)) libres" : "Capacité indisponible")
+                    Text(volume.statisticsAvailable ? "\(StorageAmount.label(volume.available)) libres" : "Capacité indisponible")
                 }
                 Spacer()
                 if recoverableTrashBytes > 0 {
-                    Label("\(ByteCountFormatter.storage.string(fromByteCount: recoverableTrashBytes)) dans la Corbeille", systemImage: "trash")
+                    Label("\(StorageAmount.label(recoverableTrashBytes)) dans la Corbeille", systemImage: "trash")
                         .help("Espace récupérable après vidage de la Corbeille")
                 }
             }.font(.system(size: 12)).foregroundStyle(.secondary)
@@ -471,7 +466,7 @@ struct ScanProgressView: View {
                 HStack(spacing: 14) {
                     Text("\(progress.filesScanned.formatted()) fichiers")
                     Text("\(progress.directoriesScanned.formatted()) dossiers")
-                    Text(ByteCountFormatter.storage.string(fromByteCount: progress.allocatedBytesDiscovered) + " identifiés")
+                    Text(StorageAmount.label(progress.allocatedBytesDiscovered) + " identifiés")
                     Text("\(Int(rate).formatted()) éléments/s")
                 }.font(.caption).foregroundStyle(.secondary)
                 Text(progress.currentPath).font(.caption.monospaced()).lineLimit(1).truncationMode(.middle)
@@ -593,8 +588,8 @@ private struct ItemDetailView: View {
             VStack(alignment: .leading, spacing: 14) {
                 Image(systemName: item.isDirectory ? "folder.fill" : "doc.fill").font(.system(size: 42)).foregroundStyle(item.isDirectory ? .blue : .secondary)
                 Text(item.name).font(.headline).textSelection(.enabled)
-                LabeledContent("Sur disque", value: ByteCountFormatter.storage.string(fromByteCount: item.allocatedSize))
-                LabeledContent("Taille logique", value: ByteCountFormatter.storage.string(fromByteCount: item.logicalSize))
+                LabeledContent("Sur disque", value: StorageAmount.label(item.allocatedSize))
+                LabeledContent("Taille logique", value: StorageAmount.label(item.logicalSize))
                 LabeledContent("Type", value: item.category.rawValue)
                 LabeledContent("Risque", value: DeletionSafetyPolicy.requiresApplicationDataReview(item.url) ? "Données d’application — à examiner" : item.safety.rawValue)
                 Text(item.url.path).font(.caption.monospaced()).textSelection(.enabled).foregroundStyle(.secondary)
@@ -636,7 +631,7 @@ private struct CleanupSuggestionsView: View {
                         HStack(alignment: .firstTextBaseline) {
                             VStack(alignment: .leading, spacing: 5) {
                                 Text("Nettoyage conseillé").font(.largeTitle.bold())
-                                Text("Jusqu’à \(ByteCountFormatter.storage.string(fromByteCount: report.uniquePotentialBytes)) à examiner")
+                                Text("Jusqu’à \(StorageAmount.label(report.uniquePotentialBytes)) à examiner")
                                     .font(.title3).foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -692,7 +687,7 @@ private struct CleanupSuggestionCard: View {
                     }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 4) {
-                        Text("jusqu’à " + ByteCountFormatter.storage.string(fromByteCount: suggestion.potentialBytes)).font(.headline).monospacedDigit()
+                        Text("jusqu’à " + StorageAmount.label(suggestion.potentialBytes)).font(.headline).monospacedDigit()
                         Text("\(suggestion.itemCount.formatted()) élément(s)").font(.caption).foregroundStyle(.secondary)
                     }
                 }
@@ -717,7 +712,7 @@ private struct CleanupSuggestionCard: View {
                                 Text(item.url.path).font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
                             }
                             Spacer()
-                            Text(ByteCountFormatter.storage.string(fromByteCount: item.allocatedSize)).monospacedDigit()
+                            Text(StorageAmount.label(item.allocatedSize)).monospacedDigit()
                             Button("Finder") { model.reveal(item) }
                             if item.isDirectory { Button("Explorer") { model.examineCleanupItem(item) } }
                         }
@@ -749,7 +744,7 @@ private struct CategoriesView: View {
                     GeometryReader { proxy in
                         RoundedRectangle(cornerRadius: 4).fill(Color.accentColor.opacity(0.75)).frame(width: max(2, proxy.size.width * CGFloat(Double(bytes) / Double(max(1, maximum)))))
                     }.frame(height: 18)
-                    Text(ByteCountFormatter.storage.string(fromByteCount: bytes)).monospacedDigit().frame(width: 90, alignment: .trailing)
+                    Text(StorageAmount.label(bytes)).monospacedDigit().frame(width: 90, alignment: .trailing)
                 }
             }
             Spacer()
@@ -757,13 +752,10 @@ private struct CategoriesView: View {
     }
 }
 
-extension ByteCountFormatter {
-    @MainActor static let storage: ByteCountFormatter = {
-        let formatter = ByteCountFormatter()
-        formatter.countStyle = .file
-        formatter.allowedUnits = [.useKB, .useMB, .useGB, .useTB]
-        formatter.includesUnit = true
-        formatter.isAdaptive = true
-        return formatter
-    }()
+/// UI copy is in French even if the user's system locale is different.
+enum StorageAmount {
+    static func label(_ bytes: Int64) -> String {
+        bytes.formatted(.byteCount(style: .file, allowedUnits: [.bytes, .kb, .mb, .gb, .tb], spellsOutZero: false)
+            .locale(Locale(identifier: "fr_FR")))
+    }
 }

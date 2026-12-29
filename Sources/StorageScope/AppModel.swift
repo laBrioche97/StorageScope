@@ -233,7 +233,7 @@ final class AppModel: ObservableObject {
             explorerHistory = Array(explorerHistory.prefix(explorerHistoryPosition + 1)); explorerHistory.append(directory); explorerHistoryPosition = explorerHistory.count - 1
         }
         explorerPendingDirectory = nil; explorerLoaderVisible = false; loaderTask?.cancel()
-        bubbleMessage = view.frame?.totalBytes.map { ByteCountFormatter.storage.string(fromByteCount: $0) + (view.frame?.isPartial == true ? " · analyse partielle" : " · tailles mesurées") } ?? "Tailles inconnues · analysez le disque pour compléter les bulles."
+        bubbleMessage = view.frame?.totalBytes.map { StorageAmount.label($0) + (view.frame?.isPartial == true ? " · analyse partielle" : " · tailles mesurées") } ?? "Tailles inconnues · analysez le disque pour compléter les bulles."
         navigationBack = back
         if animate && previous != directory { navigationRevision = UUID() }
         explorerRowsDidChange.send(explorerVisibleItems)
@@ -367,7 +367,7 @@ final class AppModel: ObservableObject {
     var selectedBytes: Int64 { selectedItems.reduce(0) { $0 + $1.allocatedSize } }
     var trashConfirmationItems: [FileSystemItem] { requestedTrashPreflights.map(\.item) }
     var trashConfirmationMessage: String {
-        let size = ByteCountFormatter.storage.string(fromByteCount: trashConfirmationBytes)
+        let size = StorageAmount.label(trashConfirmationBytes)
         var text = "\(trashConfirmationItems.count) élément(s) · environ \(size) seront déplacés dans la Corbeille. L’espace sera libéré après son vidage."
         let data = requestedTrashPreflights.filter { $0.authorization == .manualApplicationData }
         if !data.isEmpty {
@@ -873,7 +873,7 @@ final class AppModel: ObservableObject {
             return sum > Int64.max - value ? Int64.max : sum + value
         }
         let partial = sizes.contains { $0.state != .measured }
-        return (partial ? "Estimation partielle : " : "Taille mesurée : ") + ByteCountFormatter.storage.string(fromByteCount: total)
+        return (partial ? "Estimation partielle : " : "Taille mesurée : ") + StorageAmount.label(total)
             + ". L’espace libre dépend du vidage de la corbeille et du partage des blocs APFS."
     }
 
@@ -1653,7 +1653,7 @@ extension AppModel {
         guard let summary = trashSummary else { return trashSummaryIsLoading ? "Corbeille · Calcul en cours" : "Corbeille · Indisponible" }
         if summary.items.isEmpty && summary.requiresAccess { return "Corbeille · Accès requis" }
         if !summary.hasMeasuredSize { return "Corbeille · Taille indisponible" }
-        return "Corbeille · " + (summary.isPartial ? "≥ " : "") + ByteCountFormatter.storage.string(fromByteCount: summary.totalAllocatedBytesUpperBound)
+        return "Corbeille · " + (summary.isPartial ? "≥ " : "") + StorageAmount.label(summary.totalAllocatedBytesUpperBound)
     }
 
     func refreshTrashSummary(force: Bool = false) {

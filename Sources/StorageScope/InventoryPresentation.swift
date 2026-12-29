@@ -37,7 +37,7 @@ struct ApplicationRowPresentation: Identifiable, Equatable, Sendable {
     init(application: InstalledApplication, size: InstallationSize) {
         self.application = application; self.size = size.label
         if let bytes = size.bytes, size.state != .unavailable {
-            diskSpace = (size.state == .partial ? "≥ " : "") + ByteCountFormatter.string(fromByteCount: bytes, countStyle: .file)
+            diskSpace = (size.state == .partial ? "≥ " : "") + StorageAmount.label(bytes)
             measurement = switch size.state {
             case .declared: "Déclarée"
             case .measured: "Mesurée"
