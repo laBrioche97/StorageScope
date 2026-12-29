@@ -5,7 +5,7 @@ public enum OperationJournal {
     public static func append(operation: String, path: String, status: String, message: String? = nil) throws {
         lock.lock()
         defer { lock.unlock() }
-        let root = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/StorageScope/History", isDirectory: true)
+        let root = SupportFolder.current.appendingPathComponent("History", isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         let url = root.appendingPathComponent("operations.jsonl")
         if let size = try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize, size > 4 * 1_048_576 {

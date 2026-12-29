@@ -287,7 +287,7 @@ Pour contenir la mémoire, seuls les 2 000 plus gros fichiers sont publiés dans
 
 ## Validation effectuée
 
-La cible `StorageCoreTests` crée des dossiers temporaires et vérifie :
+La cible `StorageCoreTests` crée des dossiers temporaires, y compris pour l’historique et les index : elle n’écrit jamais dans les données de l’application installée. Elle vérifie :
 
 - l’agrégation logique/allouée dans plusieurs parents ;
 - le classement et la limite d’enfants ;

@@ -90,12 +90,7 @@ public actor DirectoryIndexStore {
 
     /// A deterministic per-volume location below Application Support.
     public static func defaultDatabaseURL(for volumeID: String, root: URL? = nil) throws -> URL {
-        guard let applicationSupport = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else {
-            throw DirectoryIndexError.unavailable
-        }
-        let directory = applicationSupport
-            .appendingPathComponent("StorageScope", isDirectory: true)
-            .appendingPathComponent("DirectoryIndexes", isDirectory: true)
+        let directory = SupportFolder.current.appendingPathComponent("DirectoryIndexes", isDirectory: true)
         let hash = stableHash(volumeID)
         // The mount namespace belongs to the key too: a renamed external disk must
         // be able to establish a new baseline without overwriting its old index.

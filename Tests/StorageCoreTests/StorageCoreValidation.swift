@@ -597,7 +597,11 @@ struct StorageCoreTests {
             do { try await validatePersistentRestart(prepare: CommandLine.arguments.contains("--prepare-persistent-restart")); exit(0) }
             catch { print("FAIL persistent restart: \(error)"); exit(1) }
         }
+        let support: TemporarySupportFolder
+        do { support = try TemporarySupportFolder() }
+        catch { print("FAIL temporary support folder: \(error)"); exit(EXIT_FAILURE) }
         let tests: [(String, () async throws -> Void)] = [
+            ("Historique et index des tests séparés des vraies données", { try testSupportFolder(support) }),
             ("Arborescence persistante et reprise réelle FSEvents", { try await testPersistentTreeAndJournal() }),
             ("Reprise partielle sans bloquer les dossiers lisibles", { try await testPartialJournalReconciliation() }),
             ("Retrait exact d’un dossier de l’index", { try await testSubtreeRemovalKeepsNeighbours() }),
@@ -652,6 +656,7 @@ struct StorageCoreTests {
             do { try await test(); print("✓ \(name)") }
             catch { failures += 1; print("✗ \(name): \(error)") }
         }
+        support.remove()
         if failures > 0 { exit(EXIT_FAILURE) }
         print("\n\(tests.count) tests réussis")
     }
